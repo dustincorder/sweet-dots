@@ -34,9 +34,14 @@ def main():
     if not source.is_file():
         return
     png = OUTPUT / 'fastfetch-portrait.png'
+    # Character over the blurred, darkened wallpaper: reads as one card
+    # instead of a floating cutout.
     subprocess.run([
-        'magick', str(source), '-trim', '+repage', '-resize', '360x640^',
-        '-background', 'none', '-gravity', 'center', '-extent', '360x640',
+        'magick', str(WALLPAPER),
+        '-resize', '360x640^', '-gravity', 'center', '-extent', '360x640',
+        '-blur', '0x9', '-fill', 'black', '-colorize', '35%',
+        '(', str(source), '-trim', '+repage', '-resize', 'x560', ')',
+        '-gravity', 'center', '-composite',
         str(png),
     ], check=True)
 

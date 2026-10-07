@@ -53,6 +53,11 @@ the settings GUI. Read this file first; do not re-explore the tree.
 - `dotfiles/.config/{kitty,alacritty,fastfetch,wlogout}/` — terminal colors,
   portrait logo, power menu. `hyprlock.conf.tmpl` / `hypridle.conf.tmpl` —
   lock + 30-min idle lock, no suspend.
+- `dotfiles/.config/xdg-desktop-portal/portals.conf` — desktop Settings
+  answers come from the GNOME backend (reads the dark gsettings theme);
+  everything else stays on KDE. Without this the portal reports
+  `prefer-light` from the KDE `SweetPool` scheme and Firefox/Qt apps go
+  light despite the dark GTK theme.
 - `dotfiles/.zshrc`, `dotfiles/.oh-my-zsh/custom/themes/` — prompt.
 - `wallpapers/` — bundled Sweet Pool set (`*.jpg`) + `assets/fastfetch-logos/`
   character sprites for the fastfetch portrait. Generated thumbnails
