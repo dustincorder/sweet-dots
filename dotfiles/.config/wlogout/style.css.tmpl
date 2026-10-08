@@ -4,26 +4,26 @@
   font-size: 16px;
 }
 window {
-  background-color: rgba(5, 12, 18, 0.62);
+  background-color: @WLO_SCAFFOLD@;
 }
 button {
-  color: #d9e4e9;
-  background-color: rgba(12, 25, 34, 0.94);
-  border: 1px solid rgba(99, 144, 159, 0.35);
+  color: @WLO_TEXT@;
+  background-color: @WLO_CARD@;
+  border: 1px solid @WLO_BORDER@;
   border-radius: 18px;
   background-repeat: no-repeat;
   background-position: center 32%;
-  background-size: 54px;
+  background-size: @WLO_ICON@px;
   box-shadow: none;
   margin: 4px;
-  min-width: 172px;
-  min-height: 148px;
-  transition: background-color 160ms ease, border-color 160ms ease;
+  min-width: @WLO_BTN_W@px;
+  min-height: @WLO_BTN_H@px;
+  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease;
 }
 button:hover, button:focus {
-  color: #edf6f8;
-  background-color: rgba(27, 49, 60, 0.98);
-  border-color: #6e9eaa;
+  color: @WLO_TEXT@;
+  background-color: @WLO_HOVER@;
+  border-color: @WLO_ACCENT@;
   outline-style: none;
 }
 button span {

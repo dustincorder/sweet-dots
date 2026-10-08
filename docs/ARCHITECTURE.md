@@ -14,7 +14,7 @@ new windows take full column width; splitting is always manual.
 | Launcher / menus | Rofi (drun + dmenu) | `rofi/themes/niri.rasi` |
 | Wallpaper daemon | awww | driven by `wallpaper.py` |
 | Palette from wallpaper | Matugen | `matugen/config.toml` |
-| Lock / idle | hyprlock / hypridle | `niri/hyprlock.conf`, `niri/hypridle.conf` |
+| Lock / idle | hyprlock / hypridle | `niri/hyprlock.template.conf` (matugen output `niri/hyprlock.conf`), `niri/hypridle.conf` |
 | Power menu | wlogout | `wlogout/{layout,style.css}` |
 | Terminals | Kitty (primary), Alacritty | `kitty/`, `alacritty/` |
 | Screenshots | grim (freeze) + GTK selector + swappy (annotate) | `scripts/capture.sh` |
@@ -22,6 +22,7 @@ new windows take full column width; splitting is always manual.
 | Clipboard | wl-clipboard + cliphist + rofi | `scripts/clipboard-menu.sh` |
 | Status providers | python3 one-shot JSON | `scripts/{clock,i18n,media-status,keyboard-layout,bluetooth-status}.py/.sh` |
 | Controls | GTK3 + gtk-layer-shell | `scripts/{applets,desktop_ui}.py`, `sweet-dots/theme.json` |
+| Desktop widgets | GTK3 bottom-layer cards | `scripts/desktop-widgets.py`: player (cover + timeline + seek) + CPU/MEM/NET/DISK grid |
 | Panel recovery | Python supervisor | `scripts/panel.py` |
 | Settings GUI + renderer | python3 + GTK3 | `scripts/settings.py` |
 | Shell | Zsh + Oh My Zsh + fastfetch | `.zshrc`, `.oh-my-zsh/...`, `fastfetch/` |

@@ -41,9 +41,10 @@ class DesktopTests(unittest.TestCase):
             'bindings.kdl.tmpl': '.config/niri/bindings.kdl.tmpl',
             'waybar-config.jsonc.tmpl': '.config/waybar/niri/config.jsonc.tmpl',
             'swaync-config.json.tmpl': '.config/niri/swaync/config.json.tmpl',
-            'hyprlock.conf.tmpl': '.config/niri/hyprlock.conf.tmpl',
+            'hyprlock.template.conf.tmpl': '.config/niri/hyprlock.template.conf.tmpl',
             'fastfetch-config.jsonc.tmpl': '.config/fastfetch/config.jsonc',
             'wlogout-layout.tmpl': '.config/wlogout/layout.tmpl',
+            'wlogout-style.css.tmpl': '.config/wlogout/style.css.tmpl',
         }
         for target, source in sources.items():
             (self.settings.TEMPLATES / target).write_text((ROOT / 'dotfiles' / source).read_text())
@@ -64,8 +65,8 @@ class DesktopTests(unittest.TestCase):
                     for module, kind in (('network', 'network'), ('custom/bluetooth', 'bluetooth'), ('pulseaudio', 'audio')):
                         self.assertTrue(bar[module]['on-click'].endswith('applets.py ' + kind))
                     center = json.loads(self.settings.render('swaync-config.json.tmpl', prefs))
-                    self.assertEqual(set(center['widgets']), {'calendar', 'title', 'mpris', 'notifications'})
-                    self.assertEqual(center[f'control-center-margin-{position}'], 51)
+                    self.assertEqual(set(center['widgets']), {'calendar', 'title', 'notifications'})
+                    self.assertEqual(center[f'control-center-margin-{position}'], 49)
 
     def test_reapply_preserves_panel_and_shortcuts(self):
         prefs = self.settings.read_settings()
@@ -103,7 +104,7 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         bar = json.loads((self.home / '.config/waybar/niri/config.jsonc').read_text())
         self.assertEqual(len(bar['group/workspaces']['modules']), 3)
-        self.assertTrue((self.home / '.local/share/sweet-dots/fastfetch-logos').is_dir())
+        self.assertTrue(list((self.home / '.local/share/niri/wallpapers').glob('*.jpg')))
         self.assertIn('NotShowIn=niri;Niri;', (self.home / '.config/autostart/blueman.desktop').read_text())
         prefs = self.settings.read_settings()
         prefs.update(panel_size='large', widget_size='small', position='bottom')
@@ -153,17 +154,14 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(workspaces.status(state, '1')['class'], ['active', 'empty'])
         self.assertEqual(workspaces.status(state, '2')['class'], ['active', 'focused'])
 
-    @unittest.skipUnless(shutil.which('magick'), 'ImageMagick is required')
-    def test_bundled_portrait_preserves_transparent_canvas(self):
-        with patch.dict(os.environ, {'SWEET_POOL_CG_DIR': ''}), patch.object(sys, 'argv', ['prepare-fastfetch-logo.py', 'makoto-junk-food.jpg']):
-            portrait = load('prepare-fastfetch-logo')
-        portrait.SPRITES.mkdir(parents=True)
-        for source in (ROOT / 'assets/fastfetch-logos').glob('*.png'):
-            shutil.copy2(source, portrait.SPRITES / source.name)
-        portrait.main()
-        image = portrait.OUTPUT / 'fastfetch-portrait.png'
-        pixel = subprocess.check_output(['magick', str(image), '-format', '%[pixel:p{0,0}]', 'info:'], text=True)
-        self.assertTrue(pixel.endswith(',0)'), pixel)
+    def test_fastfetch_uses_native_logo_without_portrait(self):
+        for lang in ('ru', 'en'):
+            prefs = self.settings.read_settings()
+            prefs.update(language=lang)
+            rendered = self.settings.render('fastfetch-config.jsonc.tmpl', prefs)
+            self.assertNotRegex(rendered, r'@(HOME|FF_[A-Z_]+)@')
+            self.assertIn('"type": "auto"', rendered)
+            self.assertNotIn('portrait', rendered)
 
     def test_panel_stops_after_three_rapid_failures_and_logs_exit(self):
         panel = load('panel')

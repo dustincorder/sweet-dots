@@ -16,9 +16,11 @@ common.kdl.tmpl            → ~/.config/niri/common.kdl
 bindings.kdl.tmpl          → ~/.config/niri/bindings.kdl
 waybar-config.jsonc.tmpl   → ~/.config/waybar/niri/config.jsonc
 swaync-config.json.tmpl    → ~/.config/niri/swaync/config.json
-hyprlock.conf.tmpl         → ~/.config/niri/hyprlock.conf
+hyprlock.template.conf.tmpl→ ~/.config/niri/hyprlock.template.conf (matugen → hyprlock.conf)
 fastfetch-config.jsonc.tmpl→ ~/.config/fastfetch/config.jsonc
 wlogout-layout.tmpl        → ~/.config/wlogout/layout
+wlogout-style.css.tmpl     → ~/.config/wlogout/style.css (matugen palette via
+                           `settings.py palette()`, button size from `niri msg outputs`)
 ```
 
 Placeholder groups:
@@ -54,12 +56,14 @@ Expanded when `matugen image <wallpaper>` runs (triggered by
 `wallpaper.py`). Files: `niri/theme.json.tmpl` (GTK palette JSON), `visuals.template.kdl.tmpl`,
 `style.template.css.tmpl`, `niri.template.rasi.tmpl`,
 `kitty/niri.template.conf` + `matugen-colors.template.conf`,
-`alacritty/matugen-colors.template.toml`. Matugen config:
+`alacritty/matugen-colors.template.toml`, `hyprlock.template.conf.tmpl`
+(time + input-field lockscreen; `@VAR@` renders first, matugen colors after).
+Matugen config:
 `dotfiles/.config/matugen/config.toml.tmpl`
 (dark `scheme-content`, wallpaper fade transition).
 
 Outputs (`visuals.kdl`, `style.css`, `niri.rasi`, `niri.conf`,
-`matugen-colors.*`) are GENERATED — edit the `.template.*` source and
+`matugen-colors.*`, `hyprlock.conf`) are GENERATED — edit the `.template.*` source and
 re-run matugen, never the output. Note: `wallpaper.py` also calls
 `settings.py --refresh-style` (widget scale) and reloads
 niri + swaync css + waybar after matugen.

@@ -12,14 +12,20 @@ import time
 HOME = Path.home()
 SETTINGS = HOME / '.config/sweet-dots/settings.json'
 TEMPLATES = HOME / '.local/share/sweet-dots/templates'
+FALLBACK_PALETTE = {
+    'bg': '#15130e', 'surface': '#26231e', 'hover': '#312e28', 'text': '#f4ede3',
+    'muted': '#cfc5b4', 'accent': '#e1c476', 'on_accent': '#2e2300',
+    'border': '#736c5d', 'error': '#ffb4ab',
+}
 TARGETS = {
     'common.kdl.tmpl': HOME / '.config/niri/common.kdl',
     'bindings.kdl.tmpl': HOME / '.config/niri/bindings.kdl',
     'waybar-config.jsonc.tmpl': HOME / '.config/waybar/niri/config.jsonc',
     'swaync-config.json.tmpl': HOME / '.config/niri/swaync/config.json',
-    'hyprlock.conf.tmpl': HOME / '.config/niri/hyprlock.conf',
+    'hyprlock.template.conf.tmpl': HOME / '.config/niri/hyprlock.template.conf',
     'fastfetch-config.jsonc.tmpl': HOME / '.config/fastfetch/config.jsonc',
     'wlogout-layout.tmpl': HOME / '.config/wlogout/layout',
+    'wlogout-style.css.tmpl': HOME / '.config/wlogout/style.css',
 }
 DEFAULT_GROUPS = {
     'left': ['niri/workspaces'], 'center': ['custom/clock-center', 'custom/recording'],
@@ -111,6 +117,34 @@ def read_settings():
     }
 
 
+def hex_alpha(value, alpha):
+    value = value.lstrip('#')
+    channels = [int(value[i:i + 2], 16) for i in (0, 2, 4)]
+    return f'rgba({channels[0]}, {channels[1]}, {channels[2]}, {alpha})'
+
+
+def palette():
+    try:
+        data = json.loads((HOME / '.config/sweet-dots/theme.json').read_text())
+        return {key: data.get(key, FALLBACK_PALETTE[key]) for key in FALLBACK_PALETTE}
+    except (OSError, ValueError):
+        return dict(FALLBACK_PALETTE)
+
+
+def screen_width():
+    try:
+        outputs = json.loads(subprocess.run(['niri', 'msg', '--json', 'outputs'], capture_output=True,
+                                             text=True, timeout=2, check=True).stdout)
+        widths = [output.get('logical', {}).get('width', 0) or output.get('physical', {}).get('width', 0)
+                  for name, output in (outputs.items() if isinstance(outputs, dict) else [])]
+        widths = [width for width in widths if width]
+        if widths:
+            return max(widths)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    return 1366
+
+
 def render(template_name, prefs):
     template = TEMPLATES / template_name
     text = template.read_text()
@@ -142,6 +176,10 @@ def render(template_name, prefs):
         keybinds += [f'    Mod+{i} {{ focus-workspace "{i}"; }}', f'    Mod+Shift+{i} {{ move-column-to-workspace "{i}"; }}']
     custom_keybinds = [f'    {shortcut["key"]} {{ spawn-sh {json.dumps(shortcut["command"], ensure_ascii=False)}; }}' for shortcut in prefs['shortcuts']]
     sizes = {'small': 32, 'medium': 40, 'large': 48}
+    colors = palette()
+    button_width = min(200, max(120, (screen_width() - 96) // 5 - 8))
+    button_height = int(button_width * 0.84)
+    icon_size = max(40, int(button_width * 0.32))
     widget_sizes = {'small': (11, 25), 'medium': (13, 31), 'large': (15, 38)}
     font_size, button_size = widget_sizes[prefs['widget_size']]
     workspace_ids = [f'custom/workspace-{i}' for i in range(1, count + 1)]
@@ -165,8 +203,8 @@ def render(template_name, prefs):
         '@PANEL_POSITION@': prefs['position'], '@PANEL_HEIGHT@': str(sizes[prefs['panel_size']]),
         '@PANEL_MARGIN_TOP@': '7' if prefs['position'] == 'top' else '0',
         '@PANEL_MARGIN_BOTTOM@': '7' if prefs['position'] == 'bottom' else '0',
-        '@OVERLAY_MARGIN_TOP@': str(sizes[prefs['panel_size']] + 11) if prefs['position'] == 'top' else '0',
-        '@OVERLAY_MARGIN_BOTTOM@': str(sizes[prefs['panel_size']] + 11) if prefs['position'] == 'bottom' else '0',
+        '@OVERLAY_MARGIN_TOP@': str(sizes[prefs['panel_size']] + 9) if prefs['position'] == 'top' else '0',
+        '@OVERLAY_MARGIN_BOTTOM@': str(sizes[prefs['panel_size']] + 9) if prefs['position'] == 'bottom' else '0',
         '@PANEL_FONT_SIZE@': str(font_size), '@PANEL_BUTTON_SIZE@': str(button_size),
         '@UI_EMPTY@': 'Новых уведомлений нет' if lang == 'ru' else 'No new notifications',
         '@UI_NOTIFICATIONS@': 'Уведомления' if lang == 'ru' else 'Notifications', '@UI_CLEAR@': 'Очистить' if lang == 'ru' else 'Clear',
@@ -181,6 +219,10 @@ def render(template_name, prefs):
         '@UI_WALLPAPER@': 'Сменить обои' if lang == 'ru' else 'Change wallpaper',
         '@UI_NOTIFICATIONS_BUTTON@': 'Календарь и уведомления' if lang == 'ru' else 'Calendar and notifications',
         '@UI_PASSWORD@': 'Пароль' if lang == 'ru' else 'Password',
+        '@WLO_SCAFFOLD@': hex_alpha(colors['bg'], 0.62), '@WLO_CARD@': hex_alpha(colors['surface'], 0.94),
+        '@WLO_HOVER@': hex_alpha(colors['hover'], 0.98), '@WLO_BORDER@': hex_alpha(colors['border'], 0.35),
+        '@WLO_TEXT@': colors['text'], '@WLO_ACCENT@': colors['accent'],
+        '@WLO_ICON@': str(icon_size), '@WLO_BTN_W@': str(button_width), '@WLO_BTN_H@': str(button_height),
         '@FF_SYSTEM@': 'система' if lang == 'ru' else 'system', '@FF_KERNEL@': 'ядро' if lang == 'ru' else 'kernel',
         '@FF_UPTIME@': 'время работы' if lang == 'ru' else 'uptime', '@FF_PACKAGES@': 'пакеты' if lang == 'ru' else 'packages',
         '@FF_SESSION@': 'сеанс' if lang == 'ru' else 'session', '@FF_TERMINAL@': 'терминал' if lang == 'ru' else 'terminal',
@@ -190,7 +232,7 @@ def render(template_name, prefs):
     }
     for key, value in values.items():
         text = text.replace(key, value)
-    leftover = re.findall(r'@(HOME|WORKSPACE_[A-Z_]+|PANEL_[A-Z_]+|OVERLAY_[A-Z_]+|MODULES_[A-Z_]+|USER_WIDGET_DEFS|CUSTOM_BINDS|UI_[A-Z_]+|POWER_TOOLTIP|FF_[A-Z_]+)@', text)
+    leftover = re.findall(r'@(HOME|WORKSPACE_[A-Z_]+|PANEL_[A-Z_]+|OVERLAY_[A-Z_]+|MODULES_[A-Z_]+|USER_WIDGET_DEFS|CUSTOM_BINDS|UI_[A-Z_]+|POWER_TOOLTIP|FF_[A-Z_]+|WLO_[A-Z_]+)@', text)
     if leftover:
         raise ValueError(f'Unexpanded setting in {template_name}: {leftover[0]}')
     return text

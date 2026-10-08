@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Independent network, Bluetooth and audio layer-shell controls."""
+"""Unified quick-settings overlay: network, Bluetooth and audio in one window."""
 import fcntl
 import json
 import os
@@ -12,6 +12,8 @@ import time
 from desktop_ui import Gdk, GLib, Gtk, async_call, box, button, command, label, style
 from i18n import tr
 import settings
+
+SECTIONS = ('network', 'bluetooth', 'audio')
 
 
 def nm_fields(line):
@@ -30,23 +32,27 @@ def nm_fields(line):
     return fields + [value]
 
 
-def read_state(kind):
-    if kind == 'network':
-        devices = [nm_fields(line) for line in command(['nmcli', '-t', '-f', 'DEVICE,TYPE,STATE,CONNECTION', 'device']).splitlines()]
-        wifi = command(['nmcli', 'radio', 'wifi']) == 'enabled'
-        networks = ([nm_fields(line) for line in command(['nmcli', '-t', '-f', 'IN-USE,SSID,BSSID,SIGNAL,SECURITY', 'device', 'wifi', 'list', '--rescan', 'no']).splitlines()]
-                    if any(device[1] == 'wifi' for device in devices) else [])
-        profiles = [nm_fields(line) for line in command(['nmcli', '-t', '-f', 'NAME,UUID,TYPE', 'connection', 'show']).splitlines()]
-        return devices, wifi, networks, profiles
-    if kind == 'bluetooth':
-        controller = command(['bluetoothctl', 'show'])
-        devices = []
-        for line in command(['bluetoothctl', 'devices']).splitlines():
-            fields = line.split(' ', 2)
-            if len(fields) == 3 and fields[0] == 'Device':
-                info = command(['bluetoothctl', 'info', fields[1]])
-                devices.append((fields[1], fields[2], 'Connected: yes' in info, 'Paired: yes' in info))
-        return 'Powered: yes' in controller, devices
+def read_network():
+    devices = [nm_fields(line) for line in command(['nmcli', '-t', '-f', 'DEVICE,TYPE,STATE,CONNECTION', 'device']).splitlines()]
+    wifi = command(['nmcli', 'radio', 'wifi']) == 'enabled'
+    networks = ([nm_fields(line) for line in command(['nmcli', '-t', '-f', 'IN-USE,SSID,BSSID,SIGNAL,SECURITY', 'device', 'wifi', 'list', '--rescan', 'no']).splitlines()]
+                if any(device[1] == 'wifi' for device in devices) else [])
+    profiles = [nm_fields(line) for line in command(['nmcli', '-t', '-f', 'NAME,UUID,TYPE', 'connection', 'show']).splitlines()]
+    return devices, wifi, networks, profiles
+
+
+def read_bluetooth():
+    controller = command(['bluetoothctl', 'show'])
+    devices = []
+    for line in command(['bluetoothctl', 'devices']).splitlines():
+        fields = line.split(' ', 2)
+        if len(fields) == 3 and fields[0] == 'Device':
+            info = command(['bluetoothctl', 'info', fields[1]])
+            devices.append((fields[1], fields[2], 'Connected: yes' in info, 'Paired: yes' in info))
+    return 'Powered: yes' in controller, devices
+
+
+def read_audio():
     sinks = json.loads(command(['pactl', '-f', 'json', 'list', 'sinks']))
     default = command(['pactl', 'get-default-sink'])
     volume = command(['wpctl', 'get-volume', '@DEFAULT_AUDIO_SINK@']).split()
@@ -55,6 +61,19 @@ def read_state(kind):
     except RuntimeError:
         mic_muted = None
     return sinks, default, float(volume[1]) * 100, '[MUTED]' in volume, mic_muted
+
+
+def read_state():
+    """Load every section; a failing one must not hide the others."""
+    results, errors = {}, []
+    readers = {'network': read_network, 'bluetooth': read_bluetooth, 'audio': read_audio}
+    for name in SECTIONS:
+        try:
+            results[name] = readers[name]()
+        except Exception as exc:
+            results[name] = None
+            errors.append(f'{name}: {exc}')
+    return results, errors
 
 
 def toggle_lock(kind):
@@ -91,13 +110,14 @@ def toggle_lock(kind):
         return None
 
 
-def run(kind):
-    lock = toggle_lock(kind)
+def run():
+    # Every bar button toggles the same overlay, so the lock token is shared.
+    lock = toggle_lock('quick')
     if lock is None:
         return
     lock.seek(0)
     lock.truncate()
-    lock.write(f'{os.getpid()} {kind}')
+    lock.write(f'{os.getpid()} quick')
     lock.flush()
     import gi
     gi.require_version('GtkLayerShell', '0.1')
@@ -109,7 +129,7 @@ def run(kind):
     visual = root.get_screen().get_rgba_visual()
     if visual:
         root.set_visual(visual)
-    root.set_default_size(380, -1)
+    root.set_default_size(400, -1)
     root.set_decorated(False)
     root.connect('destroy', Gtk.main_quit)
     root.connect('key-press-event', lambda widget, event: widget.destroy() if event.keyval == Gdk.KEY_Escape else False)
@@ -132,20 +152,20 @@ def run(kind):
     edge = Layer.Edge.TOP if prefs['position'] == 'top' else Layer.Edge.BOTTOM
     Layer.set_anchor(root, edge, True)
     Layer.set_anchor(root, Layer.Edge.RIGHT, True)
-    Layer.set_margin(root, edge, {'small': 32, 'medium': 40, 'large': 48}[prefs['panel_size']] + 11)
+    Layer.set_margin(root, edge, {'small': 32, 'medium': 40, 'large': 48}[prefs['panel_size']] + 9)
     Layer.set_margin(root, Layer.Edge.RIGHT, 10)
     style()
     content = box(css='card')
     root.add(content)
     header = box(False)
-    header.pack_start(label(tr(kind), 'heading'), True, True, 0)
+    header.pack_start(label(tr('quick_settings'), 'heading'), True, True, 0)
     header.pack_end(button('×', root.destroy), False, False, 0)
     content.pack_start(header, False, False, 0)
     body = box()
     scroll = Gtk.ScrolledWindow()
     scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
     scroll.set_propagate_natural_height(True)
-    scroll.set_max_content_height(440)
+    scroll.set_max_content_height(520)
     scroll.add(body)
     content.pack_start(scroll, True, True, 0)
     status = label(tr('loading'), 'muted')
@@ -188,6 +208,13 @@ def run(kind):
     def action(caption, argv, timeout=20):
         body.pack_start(button(caption, lambda: operation(argv, timeout)), False, False, 0)
 
+    def section(title):
+        body.pack_start(label(title, 'section'), False, False, 0)
+
+    def separator():
+        sep = Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL)
+        body.pack_start(sep, False, False, 0)
+
     def wifi_connect(bssid, ssid, secure):
         argv = ['nmcli', '--wait', '15', 'device', 'wifi', 'connect', bssid]
         if secure:
@@ -213,64 +240,79 @@ def run(kind):
                 argv += ['password', secret]
         operation(argv)
 
-    def render(state):
+    def render_network(state):
+        devices, wifi, networks, profiles = state
+        if any(device[1] == 'wifi' for device in devices):
+            toggle('Wi-Fi', wifi, ['nmcli', 'radio', 'wifi', 'off' if wifi else 'on'])
+        for device, device_type, device_state, connection in devices:
+            if device_type in ('ethernet', 'wifi'):
+                body.pack_start(label(f'{device} · {connection if device_state == "connected" else tr("disconnected")}', 'muted'), False, False, 0)
+                if device_state == 'connected':
+                    action(tr('disconnect'), ['nmcli', 'device', 'disconnect', device])
+        for name, uuid, profile_type in profiles:
+            if profile_type == '802-3-ethernet':
+                action(f'󰈀 {name}', ['nmcli', '--wait', '15', 'connection', 'up', 'uuid', uuid])
+        seen = set()
+        for in_use, ssid, bssid, strength, security in networks:
+            if not ssid or ssid in seen:
+                continue
+            seen.add(ssid)
+            caption = f'{"● " if in_use == "*" else ""}{ssid} · {strength}%'
+            body.pack_start(button(caption, lambda bssid=bssid, ssid=ssid, secure=security not in ('', '--'): wifi_connect(bssid, ssid, secure)), False, False, 0)
+        if networks:
+            action(tr('scan'), ['nmcli', 'device', 'wifi', 'rescan'])
+
+    def render_bluetooth(state):
+        powered, devices = state
+        toggle('Bluetooth', powered, ['bluetoothctl', 'power', 'off' if powered else 'on'])
+        if powered:
+            for address, name, connected, paired in devices:
+                row = box(False, spacing=8)
+                row.pack_start(label(name), True, True, 0)
+                row.pack_end(button(tr('disconnect') if connected else tr('connect'),
+                                    lambda address=address, connected=connected, paired=paired: operation(
+                                        ['bluetoothctl', 'disconnect' if connected else 'connect' if paired else 'pair', address], 30)), False, False, 0)
+                body.pack_start(row, False, False, 0)
+            action(tr('scan'), ['bluetoothctl', '--timeout', '5', 'scan', 'on'], 10)
+
+    def render_audio(state):
+        sinks, default, volume, muted, mic_muted = state
+        slider = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
+        slider.set_value(min(100, volume))
+        slider.set_digits(0)
+        pending = [None]
+        def changed(widget):
+            if pending[0]:
+                GLib.source_remove(pending[0])
+            def commit():
+                pending[0] = None
+                if alive:
+                    operation(['wpctl', 'set-volume', '@DEFAULT_AUDIO_SINK@', f'{widget.get_value() / 100:.2f}'])
+                return False
+            pending[0] = GLib.timeout_add(180, commit)
+        slider.connect('value-changed', changed)
+        body.pack_start(slider, False, False, 0)
+        toggle(tr('sound'), not muted, ['wpctl', 'set-mute', '@DEFAULT_AUDIO_SINK@', 'toggle'])
+        if mic_muted is not None:
+            toggle(tr('microphone'), not mic_muted, ['wpctl', 'set-mute', '@DEFAULT_AUDIO_SOURCE@', 'toggle'])
+        body.pack_start(label(tr('output_device'), 'muted'), False, False, 0)
+        for sink in sinks:
+            name = sink['name']
+            action(('● ' if name == default else '') + sink.get('description', name), ['pactl', 'set-default-sink', name])
+
+    def render(results, errors):
         for child in body.get_children():
             body.remove(child)
-        if kind == 'network':
-            devices, wifi, networks, profiles = state
-            if any(device[1] == 'wifi' for device in devices):
-                toggle('Wi-Fi', wifi, ['nmcli', 'radio', 'wifi', 'off' if wifi else 'on'])
-            for device, device_type, device_state, connection in devices:
-                if device_type in ('ethernet', 'wifi'):
-                    body.pack_start(label(f'{device} · {connection if device_state == "connected" else tr("disconnected")}', 'muted'), False, False, 0)
-                    if device_state == 'connected':
-                        action(tr('disconnect'), ['nmcli', 'device', 'disconnect', device])
-            for name, uuid, profile_type in profiles:
-                if profile_type == '802-3-ethernet':
-                    action(f'󰈀 {name}', ['nmcli', '--wait', '15', 'connection', 'up', 'uuid', uuid])
-            seen = set()
-            for in_use, ssid, bssid, strength, security in networks:
-                if not ssid or ssid in seen:
-                    continue
-                seen.add(ssid)
-                caption = f'{"● " if in_use == "*" else ""}{ssid} · {strength}%'
-                body.pack_start(button(caption, lambda bssid=bssid, ssid=ssid, secure=security not in ('', '--'): wifi_connect(bssid, ssid, secure)), False, False, 0)
-            action(tr('scan'), ['nmcli', 'device', 'wifi', 'rescan'])
-        elif kind == 'bluetooth':
-            powered, devices = state
-            toggle('Bluetooth', powered, ['bluetoothctl', 'power', 'off' if powered else 'on'])
-            for address, name, connected, paired in devices:
-                card = box()
-                card.pack_start(label(f'{name} · {tr("connected") if connected else tr("disconnected")}'), False, False, 0)
-                card.pack_start(button(tr('disconnect') if connected else tr('connect'),
-                                       lambda address=address, connected=connected, paired=paired: operation(
-                                           ['bluetoothctl', 'disconnect' if connected else 'connect' if paired else 'pair', address], 30)), False, False, 0)
-                body.pack_start(card, False, False, 0)
-            action(tr('scan'), ['bluetoothctl', '--timeout', '5', 'scan', 'on'], 10)
-        else:
-            sinks, default, volume, muted, mic_muted = state
-            toggle(tr('sound'), not muted, ['wpctl', 'set-mute', '@DEFAULT_AUDIO_SINK@', 'toggle'])
-            slider = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
-            slider.set_value(min(100, volume))
-            slider.set_digits(0)
-            pending = [None]
-            def changed(widget):
-                if pending[0]:
-                    GLib.source_remove(pending[0])
-                def commit():
-                    pending[0] = None
-                    if alive:
-                        operation(['wpctl', 'set-volume', '@DEFAULT_AUDIO_SINK@', f'{widget.get_value() / 100:.2f}'])
-                    return False
-                pending[0] = GLib.timeout_add(180, commit)
-            slider.connect('value-changed', changed)
-            body.pack_start(slider, False, False, 0)
-            if mic_muted is not None:
-                toggle(tr('microphone'), not mic_muted, ['wpctl', 'set-mute', '@DEFAULT_AUDIO_SOURCE@', 'toggle'])
-            body.pack_start(label(tr('output_device'), 'muted'), False, False, 0)
-            for sink in sinks:
-                name = sink['name']
-                action(('● ' if name == default else '') + sink.get('description', name), ['pactl', 'set-default-sink', name])
+        renderers = {'network': render_network, 'bluetooth': render_bluetooth, 'audio': render_audio}
+        first = True
+        for name in SECTIONS:
+            if not first:
+                separator()
+            first = False
+            section(tr(name))
+            if results.get(name) is not None:
+                renderers[name](results[name])
+        status.set_text(' · '.join(errors))
         body.show_all()
 
     def refresh():
@@ -278,15 +320,17 @@ def run(kind):
         if busy or not alive:
             return False
         busy = True
-        def done(state, error):
+        def done(result, error):
             nonlocal busy
             if not alive:
                 return
             busy = False
-            status.set_text(error or '')
-            if not error:
-                render(state)
-        async_call(lambda: read_state(kind), done)
+            if error:
+                status.set_text(error)
+                return
+            results, errors = result
+            render(results, errors)
+        async_call(read_state, done)
         return True
 
     os.environ['LC_ALL'] = 'C'
@@ -300,9 +344,9 @@ def run(kind):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 2 or sys.argv[1] not in ('network', 'bluetooth', 'audio', '--close'):
-        raise SystemExit('Usage: applets.py network|bluetooth|audio|--close')
+    if len(sys.argv) != 2 or sys.argv[1] not in ('network', 'bluetooth', 'audio', 'quick', '--close'):
+        raise SystemExit('Usage: applets.py network|bluetooth|audio|quick|--close')
     if sys.argv[1] == '--close':
         toggle_lock('--close')
     else:
-        run(sys.argv[1])
+        run()

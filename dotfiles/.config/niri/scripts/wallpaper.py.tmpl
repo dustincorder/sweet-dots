@@ -24,12 +24,6 @@ def available_wallpapers():
             for p in sorted(images, key=lambda path: path.name.casefold())]
 
 
-def update_fastfetch_portrait(image):
-    helper = HOME / '.config/niri/scripts/prepare-fastfetch-logo.py'
-    subprocess.run(['python3', str(helper), str(image)], check=False,
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-
 def select_wallpaper(choices):
     rows = []
     for label, image in choices:
@@ -79,7 +73,6 @@ def apply_wallpaper(image):
     temporary.unlink(missing_ok=True)
     temporary.symlink_to(image.resolve())
     temporary.replace(CURRENT)
-    update_fastfetch_portrait(image)
     subprocess.run(['python3', str(HOME / '.config/niri/scripts/settings.py'), '--refresh-style'], check=False)
     subprocess.run(['niri', 'msg', 'action', 'load-config-file'], check=False)
     subprocess.run(['swaync-client', '--reload-css'], check=False)

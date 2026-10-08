@@ -74,22 +74,15 @@ PY
   case "$relative" in .config/niri/scripts/*) chmod 755 "$target" ;; esac
 done < <(find "$repo_dir/dotfiles" -type f -print0)
 mkdir -p "$HOME/.local/share/niri/wallpapers"
-for asset_dir in wallpapers assets/fastfetch-logos; do
-  case "$asset_dir" in
-    wallpapers) destination="$HOME/.local/share/niri/wallpapers" ;;
-    *) destination="$HOME/.local/share/sweet-dots/fastfetch-logos" ;;
-  esac
-  mkdir -p "$destination"
-  while IFS= read -r -d '' asset; do
-    target="$destination/$(basename "$asset")"
-    if [[ -e "$target" ]]; then
-      relative="${target#"$HOME/"}"
-      mkdir -p "$backup_root/$(dirname "$relative")"
-      cp -a -- "$target" "$backup_root/$relative"
-    fi
-    cp -- "$asset" "$target"
-  done < <(find "$repo_dir/$asset_dir" -maxdepth 1 -type f \( -name '*.jpg' -o -name '*.png' \) -print0)
-done
+while IFS= read -r -d '' asset; do
+  target="$HOME/.local/share/niri/wallpapers/$(basename "$asset")"
+  if [[ -e "$target" ]]; then
+    relative="${target#"$HOME/"}"
+    mkdir -p "$backup_root/$(dirname "$relative")"
+    cp -a -- "$target" "$backup_root/$relative"
+  fi
+  cp -- "$asset" "$target"
+done < <(find "$repo_dir/wallpapers" -maxdepth 1 -type f \( -name '*.jpg' -o -name '*.png' \) -print0)
 template_root="$HOME/.local/share/sweet-dots/templates"
 mkdir -p "$template_root"
 cp "$repo_dir/dotfiles/.config/niri/common.kdl.tmpl" "$template_root/common.kdl.tmpl"
@@ -97,12 +90,13 @@ cp "$repo_dir/dotfiles/.config/niri/bindings.kdl.tmpl" "$template_root/bindings.
 cp "$repo_dir/dotfiles/.config/waybar/niri/config.jsonc.tmpl" "$template_root/waybar-config.jsonc.tmpl"
 cp "$repo_dir/dotfiles/.config/niri/swaync/config.json.tmpl" "$template_root/swaync-config.json.tmpl"
 cp "$repo_dir/dotfiles/.config/wlogout/layout.tmpl" "$template_root/wlogout-layout.tmpl"
+cp "$repo_dir/dotfiles/.config/wlogout/style.css.tmpl" "$template_root/wlogout-style.css.tmpl"
 cp "$repo_dir/dotfiles/.config/rofi/themes/niri.rasi.tmpl" "$template_root/rofi-theme.rasi.tmpl"
-cp "$repo_dir/dotfiles/.config/niri/hyprlock.conf.tmpl" "$template_root/hyprlock.conf.tmpl"
+cp "$repo_dir/dotfiles/.config/niri/hyprlock.template.conf.tmpl" "$template_root/hyprlock.template.conf.tmpl"
 cp "$repo_dir/dotfiles/.config/fastfetch/config.jsonc" "$template_root/fastfetch-config.jsonc.tmpl"
 printf 'Language / Язык: %s · workspaces / рабочих мест: %s\n' "$language" "$workspaces"
 python3 "$HOME/.config/niri/scripts/settings.py" --setup --language "$language" --workspaces "$workspaces"
-rm -f "$HOME/.local/share/sweet-dots/fastfetch-portrait.ansi"
+rm -f "$HOME/.local/share/sweet-dots/fastfetch-portrait.ansi" "$HOME/.local/share/sweet-dots/fastfetch-portrait.png"
 if [[ -n "${NIRI_SOCKET:-}" ]]; then
   python3 "$HOME/.config/niri/scripts/wallpaper.py" --apply-current
 fi

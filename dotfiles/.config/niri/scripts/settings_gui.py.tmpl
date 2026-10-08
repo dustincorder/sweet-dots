@@ -2,8 +2,9 @@
 """GTK settings editor; all writes go through the settings renderer."""
 import copy
 import re
+import time
 
-from desktop_ui import Gtk, async_call, box, button, label, style
+from desktop_ui import Gtk, GLib, async_call, box, button, label, style
 import settings
 
 
@@ -29,9 +30,9 @@ def run():
         return widget
 
     content.pack_start(translated('name', 'heading'), False, False, 0)
-    preview = box(False, 10, 'card')
-    preview.set_homogeneous(True)
-    preview.set_size_request(-1, 48)
+    # Preview: a mini screen frame with the live bar strip inside it.
+    preview = box(css='pv-screen')
+    preview.set_size_request(-1, 108)
     content.pack_start(preview, False, False, 0)
     notebook = Gtk.Notebook()
     content.pack_start(notebook, True, True, 0)
@@ -55,20 +56,56 @@ def run():
     def refresh_preview():
         for child in preview.get_children():
             preview.remove(child)
-        icons = {'niri/workspaces': '  '.join(str(n) for n in range(1, prefs['workspaces'] + 1)),
-                 'custom/clock-center': '21:41', 'tray': '◇', 'network': 'ETH',
-                 'custom/language': 'EN', 'custom/bluetooth': 'BT', 'pulseaudio': '♪ 75%',
-                 'custom/power': '⏻', 'custom/recording': '●'}
-        for side in ('left', 'center', 'right'):
-            group = box(False, 8)
+        size_cls = {'small': 'pv-xs', 'medium': '', 'large': 'pv-lg'}[prefs.get('widget_size', 'medium')]
+        def chip(caption, css='pv-chip', tooltip=None):
+            item = label(caption)
+            for cls in (css, size_cls):
+                if cls:
+                    item.get_style_context().add_class(cls)
+            if tooltip:
+                item.set_tooltip_text(tooltip)
+            return item
+        def group(side):
+            widgets_box = box(False, 6)
             for key in prefs['groups'][side]:
-                item = label(icons.get(key, widget_name(key)))
-                item.set_tooltip_text(widget_name(key))
-                group.pack_start(item, False, False, 0)
-            preview.pack_start(group, True, True, 0)
-            group.set_halign({'left': Gtk.Align.START, 'center': Gtk.Align.CENTER,
-                              'right': Gtk.Align.END}[side])
+                if key == 'niri/workspaces':
+                    widget = box(False, 4, 'pv-chip')
+                    for n in range(1, prefs['workspaces'] + 1):
+                        widget.pack_start(chip(str(n), 'pv-chip-active' if n == 1 else 'pv-empty'), False, False, 0)
+                elif key == 'custom/clock-center':
+                    widget = chip(time.strftime('%H:%M'), tooltip=widget_name(key))
+                elif key == 'custom/language':
+                    widget = chip(prefs['language'].upper(), tooltip=widget_name(key))
+                elif key == 'custom/recording':
+                    widget = chip('● REC', 'pv-chip-rec', widget_name(key))
+                elif key == 'network':
+                    widget = chip('󰈀', tooltip=widget_name(key))
+                elif key == 'custom/bluetooth':
+                    widget = chip('󰂯', tooltip=widget_name(key))
+                elif key == 'pulseaudio':
+                    widget = chip('󰕾 75%', tooltip=widget_name(key))
+                elif key == 'tray':
+                    widget = chip('󰥡', tooltip=widget_name(key))
+                elif key == 'custom/power':
+                    widget = chip('⏻', tooltip=widget_name(key))
+                else:
+                    widget = chip(widget_name(key), tooltip=widget_name(key))
+                widgets_box.pack_start(widget, False, False, 0)
+            return widgets_box
+        bar = box(False, 8, 'pv-bar')
+        bar.set_hexpand(True)
+        bar.set_size_request(-1, {'small': 24, 'medium': 30, 'large': 36}.get(prefs['panel_size'], 30))
+        bar.pack_start(group('left'), False, False, 0)
+        bar.set_center_widget(group('center'))
+        bar.pack_end(group('right'), False, False, 0)
+        if prefs['position'] == 'top':
+            preview.pack_start(bar, False, False, 0)
+        else:
+            preview.pack_end(bar, False, False, 0)
         preview.show_all()
+
+    # Keep the preview clock honest while the dialog stays open.
+    GLib.timeout_add_seconds(30, lambda: (refresh_preview(), True)[1])
 
     general = box(css='card')
     pages['general'].pack_start(general, False, False, 0)

@@ -41,6 +41,8 @@ def style():
         .sweet-dots label { color: %(text)s; }
         .sweet-dots .muted { color: %(muted)s; }
         .sweet-dots .heading { font-size: 23px; font-weight: bold; }
+        .sweet-dots .section { font-size: 14px; font-weight: 600; color: %(muted)s; }
+        .sweet-dots separator { background: %(border)s; min-height: 1px; border: none; }
         .sweet-dots .card { background: %(surface)s; border: 1px solid %(border)s; border-radius: 16px; padding: 16px; }
         .sweet-dots button, .sweet-dots entry, .sweet-dots combobox button {
             background-image: none; background-color: %(surface)s; color: %(text)s;
@@ -66,6 +68,26 @@ def style():
         .sweet-dots .error { color: %(error)s; }
         window.sweet-popup { background: transparent; }
         .sweet-dots selection { background: %(accent)s; color: %(on_accent)s; }
+        .sweet-dots .pv-screen { background: %(bg)s; border: 1px solid %(border)s; border-radius: 12px; padding: 8px; }
+        .sweet-dots .pv-bar { background: %(surface)s; border: 1px solid %(border)s; border-radius: 10px; padding: 5px 9px; }
+        .sweet-dots .pv-chip { background: %(hover)s; border-radius: 7px; padding: 2px 9px; font-size: 13px; }
+        .sweet-dots .pv-chip-active { background: %(accent)s; color: %(on_accent)s; border-radius: 7px; padding: 2px 9px; font-size: 13px; }
+        .sweet-dots .pv-chip-rec { background: %(error)s; color: %(bg)s; border-radius: 7px; padding: 2px 9px; font-size: 13px; font-weight: bold; }
+        .sweet-dots .pv-empty { color: %(muted)s; border-radius: 7px; padding: 2px 9px; font-size: 13px; }
+        .sweet-dots .pv-xs { font-size: 11px; }
+        .sweet-dots .pv-lg { font-size: 15px; }
+        .sweet-dots .flat { background: transparent; border-color: transparent; padding: 2px 6px; }
+        .sweet-dots .flat label { color: %(accent)s; }
+        .sweet-dots .flat:hover { background: %(hover)s; }
+        .sweet-dots .big { font-size: 17px; }
+        .sweet-dots .small { font-size: 11px; }
+        .sweet-dots .pct { font-size: 21px; font-weight: bold; }
+        .sweet-dots .cell { background: %(hover)s; border-radius: 12px; padding: 10px 12px; }
+        .sweet-dots .dw-title { font-size: 13px; font-weight: bold; }
+        .sweet-dots .tl scale trough { min-height: 4px; }
+        .sweet-dots .tl scale slider { min-width: 10px; min-height: 10px; margin: -3px; }
+        .sweet-dots progressbar trough { background: %(hover)s; border: none; border-radius: 3px; min-height: 4px; }
+        .sweet-dots progressbar progress { background: %(accent)s; border: none; border-radius: 3px; min-height: 4px; }
         ''' % p
         provider.load_from_data(css.encode())
         previous = p

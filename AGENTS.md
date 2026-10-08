@@ -36,7 +36,10 @@ the settings GUI. Read this file first; do not re-explore the tree.
   pack builders: wallpapers need user-supplied sources; portraits use bundled
   sprites by default — never commit generated outputs).
 - `dotfiles/.config/niri/scripts/{desktop_ui,settings_gui,applets}.py.tmpl` —
-  shared GTK3 styling, settings editor and separate network/Bluetooth/audio overlays.
+  shared GTK3 styling, settings editor and the unified quick-settings overlay
+  (network + Bluetooth + audio in one card). `desktop-widgets.py.tmpl` —
+  always-visible bottom-layer desktop cards: media player (round cover art,
+  timeline with seek) + CPU/MEM/NET/DISK grid with sparklines.
   `theme.json.tmpl` is Matugen's palette source; its output is
   `$HOME/.config/sweet-dots/theme.json`.
 - `dotfiles/.config/niri/scripts/panel.py.tmpl` — one supervised Waybar per user,
@@ -51,7 +54,10 @@ the settings GUI. Read this file first; do not re-explore the tree.
 - `dotfiles/.config/niri/swaync/` — calendar + notifications + media.
 - `dotfiles/.config/matugen/config.toml.tmpl` — wallpaper → palette wiring.
 - `dotfiles/.config/{kitty,alacritty,fastfetch,wlogout}/` — terminal colors,
-  portrait logo, power menu. `hyprlock.conf.tmpl` / `hypridle.conf.tmpl` —
+  portrait logo, power menu (`layout.tmpl` localized by settings,
+  `style.css.tmpl` rendered from the matugen palette + screen width;
+  monochrome icons). `hyprlock.template.conf.tmpl` (matugen →
+  `hyprlock.conf`; time + input-field only) / `hypridle.conf.tmpl` —
   lock + 30-min idle lock, no suspend.
 - `dotfiles/.config/xdg-desktop-portal/portals.conf` — desktop Settings
   answers come from the GNOME backend (reads the dark gsettings theme);
