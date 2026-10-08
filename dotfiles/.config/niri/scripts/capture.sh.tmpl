@@ -1,3 +1,16 @@
 #!/usr/bin/env bash
+# Screenshots: slurp + grim into satty (annotate, save with Ctrl+S, copy with Ctrl+C).
 set -euo pipefail
-exec python3 "@HOME@/.config/niri/scripts/capture.py" "${1:-region}"
+shot_dir="$(xdg-user-dir PICTURES 2>/dev/null || true)"
+[[ -z "$shot_dir" ]] && shot_dir="$HOME/Pictures"
+shot_dir="$shot_dir/Screenshots"
+mkdir -p "$shot_dir"
+output="$shot_dir/shot-%Y-%m-%d_%H-%M-%S.png"
+case "${1:-region}" in
+    full)
+        grim - | satty --filename - --fullscreen --output-filename "$output" ;;
+    *)
+        geometry="$(slurp -d)" || exit 0
+        [[ -z "$geometry" ]] && exit 0
+        grim -g "$geometry" - | satty --filename - --output-filename "$output" ;;
+esac

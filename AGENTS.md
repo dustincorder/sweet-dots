@@ -29,7 +29,7 @@ the settings GUI. Read this file first; do not re-explore the tree.
   or `settings.py`, then re-render.
 - `dotfiles/.config/niri/scripts/` — `wallpaper.py` (rofi picker + matugen
   + fastfetch portrait + reload), `i18n.py` + `clock.py` + `media-status.py`
-  (waybar JSON providers), `capture.sh` (grim freeze → click/drag selector → swappy annotate),
+  (waybar JSON providers), `capture.sh` (slurp region or full grim → satty annotate),
   `record-toggle.sh` (wf-recorder toggle), `clipboard-menu.sh`
   (cliphist + rofi), `toggle-notifications.sh` (swaync panel),
   `prepare-wallpapers.sh` / `prepare-fastfetch-logo.py` (optional local
@@ -46,9 +46,8 @@ the settings GUI. Read this file first; do not re-explore the tree.
   bounded crash recovery and `$XDG_STATE_HOME/sweet-dots/waybar.log`.
   Stops duplicate presentation applets in Niri only; autostart overrides under
   `dotfiles/.config/autostart/` exclude Niri without disabling other desktops.
-- `dotfiles/.config/niri/scripts/{workspace-status,capture}.py.tmpl` — Niri IPC
-  workspace state and frozen-frame selection (click = focused display, drag = region,
-  Escape = cancel); `dotfiles/.config/swappy/config` keeps the editor toolbar visible.
+- `dotfiles/.config/niri/scripts/workspace-status.py.tmpl` — Niri IPC
+  workspace state for the panel pill.
 - `tests/test_desktop.py` — isolated renderer, reload, capture and theme regression checks.
 - `dotfiles/.config/waybar/niri/` — panel config template + styles.
 - `dotfiles/.config/niri/swaync/` — calendar + notifications + media.

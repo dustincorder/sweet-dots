@@ -117,7 +117,7 @@ requires the affected user's log and package versions.
 ## GTK controls fail to import
 
 Install `python-gobject`, `gtk3`, `gtk-layer-shell` on Arch. Screenshot
-selection also requires `python-cairo`; editing requires `swappy`.
+annotation opens in `satty`.
 Settings can be smoke-tested under Xvfb; layer-shell controls and screen
 capture require the actual Niri session.
 

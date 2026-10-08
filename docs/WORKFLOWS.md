@@ -105,13 +105,11 @@ follow the panel height and position.
 
 ## Screenshot editing
 
-`Print`: freeze the focused display before selection. A left click without
-drag captures that entire display; drag crops the frozen frame; Escape
-cancels. Swappy then opens with its tools visible (arrows, text, shapes,
-blur, undo). `Ctrl+S` saves, `Ctrl+C` copies. `Shift+Print` skips selection.
-Closing without saving leaves no screenshot file. Saved images are copied
-with `wl-copy` after the editor exits; multi-display capture uses the
-focused display, not a stretched image of the entire desktop.
+`Print`: `slurp` region selection into `satty` (arrows, text, shapes,
+blur, undo); Escape in selection cancels without opening the editor.
+`Shift+Print` captures the full output into satty fullscreen. `Ctrl+S`
+saves to the timestamped XDG pictures `Screenshots` dir, `Ctrl+C` copies.
+Multi-display region capture uses slurp geometry directly.
 
 ## Repository checks and review
 

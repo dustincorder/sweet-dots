@@ -7,7 +7,7 @@ Implementation, diagnosis and the review sequence are documented in
 [PR-REVIEW.md](PR-REVIEW.md). The main changes are workspace buttons,
 duplicate tray applet suppression, separate GTK controls, Matugen-themed
 settings, supervised panel recovery, transactional theme failure handling,
-frozen screenshot selection with Swappy, transparent Fastfetch portraits
+satty screenshot annotation, transparent Fastfetch portraits
 and installer consent/update checks.
 
 Automated renderer/installer/regression checks and GTK/Xvfb smoke checks

@@ -49,7 +49,7 @@ Open **Sweet Dots Settings** from the application launcher, press `Mod+Shift+S`,
 
 Core: `niri`, `waybar`, `rofi-wayland`, `swaync`, `wlogout`, `kitty`, `alacritty`, `matugen`, `awww`, `hyprlock`, `hypridle`, `hyprpolkitagent`, `zsh`, `fastfetch`, `python-gobject`, `python-cairo`, `gtk3`, `gtk-layer-shell` (settings, controls and screenshot selection).
 
-Desktop tools: `nautilus`, `grim`, `slurp`, `swappy`, `wf-recorder`, `wl-clipboard`, `cliphist`, `imagemagick`, `playerctl`, `networkmanager`, `bluez`, `pipewire`, `pipewire-pulse`, `libpulse`, `wireplumber`, `brightnessctl`, `network-manager-applet`, `blueman`, `pavucontrol`. The Zsh config expects Oh My Zsh at `~/.oh-my-zsh`.
+Desktop tools: `nautilus`, `grim`, `slurp`, `satty`, `wf-recorder`, `wl-clipboard`, `cliphist`, `imagemagick`, `playerctl`, `networkmanager`, `bluez`, `pipewire`, `pipewire-pulse`, `libpulse`, `wireplumber`, `brightnessctl`, `network-manager-applet`, `blueman`, `pavucontrol`. The Zsh config expects Oh My Zsh at `~/.oh-my-zsh`.
 
 Choose **Niri** in the login screen. GNOME remains available as a separate session.
 

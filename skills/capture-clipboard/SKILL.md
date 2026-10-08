@@ -1,18 +1,15 @@
 # Skill: capture-clipboard
 
 Triggers: screenshot, screen recording, clipboard history, annotation,
-swappy, wf-recorder, cliphist.
+satty, wf-recorder, cliphist.
 
 ## Screenshot (`scripts/capture.sh region|full`)
 
-Freeze the focused display FIRST (`grim -o`, output from Niri IPC), THEN
-show the GTK layer-shell selector from `capture.py`. A left click without
-drag selects the full display; drag selects a region; Escape cancels.
-Crop the frozen pixbuf with logical-to-pixel scaling, then edit in Swappy
-with the toolbar visible. Never re-capture after selection.
-`Shift+Print` skips selection. Ctrl+S saves, Ctrl+C copies; after editor
-exit an explicitly saved file is copied with `wl-copy --type image/png`.
-Closing without saving leaves no output. Temporary frames are cleaned.
+Region: `slurp -d` selection piped through `grim -g` into
+`satty --filename -` (Escape in slurp exits silently, no editor opens).
+Full: `grim -` of every output into satty fullscreen. Files land in the
+XDG pictures `Screenshots` dir via satty `--output-filename` with a
+timestamp; Ctrl+S saves, Ctrl+C copies.
 
 
 ## Recording (`scripts/record-toggle.sh [audio|silent] [region|full]`)

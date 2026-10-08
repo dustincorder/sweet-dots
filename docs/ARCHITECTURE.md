@@ -17,7 +17,7 @@ new windows take full column width; splitting is always manual.
 | Lock / idle | hyprlock / hypridle | `niri/hyprlock.template.conf` (matugen output `niri/hyprlock.conf`), `niri/hypridle.conf` |
 | Power menu | wlogout | `wlogout/{layout,style.css}` |
 | Terminals | Kitty (primary), Alacritty | `kitty/`, `alacritty/` |
-| Screenshots | grim (freeze) + GTK selector + swappy (annotate) | `scripts/capture.sh` |
+| Screenshots | slurp region + grim into satty (annotate) | `scripts/capture.sh` |
 | Recording | wf-recorder (toggle + clickable Waybar status) | `scripts/{record-toggle,recording-status}.sh` |
 | Clipboard | wl-clipboard + cliphist + rofi | `scripts/clipboard-menu.sh` |
 | Status providers | python3 one-shot JSON | `scripts/{clock,i18n,media-status,keyboard-layout,bluetooth-status}.py/.sh` |

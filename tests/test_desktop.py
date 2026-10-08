@@ -140,11 +140,11 @@ class DesktopTests(unittest.TestCase):
         self.assertFalse(created.exists())
         self.assertEqual(wallpaper.CURRENT.resolve(), old)
 
-    def test_click_selects_full_frame_and_drag_handles_scale(self):
-        capture = load('capture')
-        self.assertEqual(capture.selection_bounds((100, 100), (101, 101), (960, 540), (1920, 1080)), (0, 0, 1920, 1080))
-        self.assertEqual(capture.selection_bounds((150, 200), (50, 100), (960, 540), (1920, 1080)), (100, 200, 200, 200))
-        self.assertEqual(capture.selection_bounds((-10, -10), (1000, 600), (960, 540), (1920, 1080)), (0, 0, 1920, 1080))
+    def test_capture_routes_region_and_full_to_satty(self):
+        source = (ROOT / 'dotfiles/.config/niri/scripts/capture.sh.tmpl').read_text()
+        self.assertIn('slurp', source)
+        self.assertIn('satty --filename -', source)
+        self.assertIn('"${1:-region}"', source)
 
     def test_workspace_events_keep_active_and_focused_outputs_distinct(self):
         workspaces = load('workspace-status')
