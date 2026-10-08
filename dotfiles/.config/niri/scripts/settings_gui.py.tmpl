@@ -3,6 +3,7 @@
 import copy
 import re
 import time
+from pathlib import Path
 
 from desktop_ui import Gtk, Gdk, GLib, async_call, box, button, label, style
 import settings
@@ -58,9 +59,27 @@ def run():
             return prefs['shortcuts'][int(match[1]) - 1]['label']
         return key
 
+    # Preview screen shows a slice of the current wallpaper behind the bar.
+    preview_paint = Gtk.CssProvider()
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), preview_paint,
+                                             Gtk.STYLE_PROVIDER_PRIORITY_USER)
+    def paint_preview():
+        try:
+            target = (Path.home() / '.local/share/niri/wallpapers/current.jpg').resolve()
+            uri = target.as_uri() if target.is_file() else None
+        except OSError:
+            uri = None
+        if uri:
+            css = (".sweet-dots .pv-screen { background-image: url('%s'); "
+                   "background-size: cover; background-position: center; }" % uri)
+        else:
+            css = ".sweet-dots .pv-screen { background-image: none; }"
+        preview_paint.load_from_data(css.encode())
+
     def refresh_preview():
         for child in preview.get_children():
             preview.remove(child)
+        paint_preview()
         size_cls = {'small': 'pv-xs', 'medium': '', 'large': 'pv-lg'}[prefs.get('widget_size', 'medium')]
         def chip(caption, css='pv-chip', tooltip=None):
             item = label(caption)
