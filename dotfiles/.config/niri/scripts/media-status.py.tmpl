@@ -1,18 +1,63 @@
 #!/usr/bin/env python3
+"""Waybar media provider: scrolling title marquee, or a play/pause icon."""
 import json
+import os
 import subprocess
+import sys
+from pathlib import Path
 
-try:
-    result = subprocess.run(
-        ['playerctl', 'metadata', '--format', '{{artist}} — {{title}}'],
-        check=True, capture_output=True, text=True, timeout=1,
-    )
-    title = result.stdout.strip()
-    state = subprocess.run(['playerctl', 'status'], capture_output=True, text=True, timeout=1).stdout.strip()
-except (subprocess.SubprocessError, FileNotFoundError):
-    title = ''
-    state = ''
-if not title:
-    raise SystemExit(0)
-icon = '󰏤' if state == 'Playing' else '󰐊'
-print(json.dumps({'text': f'{icon}  {title}', 'tooltip': f'{state}: {title}'}, ensure_ascii=False))
+from player_common import MARQUEE_WIDTH, marquee_step
+
+WIDTH = MARQUEE_WIDTH
+
+
+def player():
+    try:
+        result = subprocess.run(
+            ['playerctl', 'metadata', '--format', '{{artist}}\x1f{{title}}\x1f{{status}}'],
+            check=True, capture_output=True, text=True, timeout=2,
+        )
+        fields = result.stdout.strip().split('\x1f')
+        while len(fields) < 3:
+            fields.append('')
+        artist, title, status = (field.strip() for field in fields)
+    except (subprocess.SubprocessError, FileNotFoundError):
+        return '', '', ''
+    return artist, title, status
+
+
+def state_path():
+    return Path(os.environ.get('XDG_RUNTIME_DIR', '/tmp')) / 'sweet-dots-media-marquee.json'
+
+
+def marquee(full):
+    """Hold the start, then scroll through the whole line a few times."""
+    if len(full) <= WIDTH:
+        return full
+    try:
+        state = json.loads(state_path().read_text())
+    except (OSError, ValueError):
+        state = {}
+    text, state = marquee_step(full, state, WIDTH)
+    try:
+        state_path().write_text(json.dumps(state))
+    except OSError:
+        pass
+    return text
+
+
+def main():
+    artist, title, status = player()
+    if not title:
+        raise SystemExit(0)
+    full = f'{artist} — {title}' if artist else title
+    if '--icon' in sys.argv[1:]:
+        print(json.dumps({'text': '󰏤' if status == 'Playing' else '󰐊',
+                          'tooltip': f'{status}: {full}'}, ensure_ascii=False))
+        return
+    print(json.dumps({'text': marquee(full), 'tooltip': f'{status}: {full}'},
+                     ensure_ascii=False))
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""Media player overlay above the panel: cover, timeline, controls."""
+import fcntl
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import time
+
+from desktop_ui import Gdk, GLib, Gtk, box, label, style
+from i18n import tr
+from player_common import PlayerCard, overlay_width
+import settings
+
+
+def toggle_lock(kind):
+    runtime = os.environ.get('XDG_RUNTIME_DIR')
+    if not runtime:
+        raise RuntimeError('XDG_RUNTIME_DIR is required')
+    lock = (Path(runtime) / 'sweet-dots-media.lock').open('a+')
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return lock if kind != '--close' else None
+    except BlockingIOError:
+        lock.seek(0)
+        state = lock.read().split()
+        if len(state) != 2:
+            return None
+        pid, previous = int(state[0]), state[1]
+        try:
+            argv = Path(f'/proc/{pid}/cmdline').read_bytes().split(b'\0')
+            if str(Path(__file__).resolve()).encode() not in argv:
+                return None
+            os.kill(pid, signal.SIGUSR1)
+        except (OSError, ValueError):
+            return None
+        if kind in ('--close', previous):
+            return None
+        for _ in range(20):
+            time.sleep(0.05)
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return lock
+            except BlockingIOError:
+                pass
+        return None
+
+
+def run():
+    lock = toggle_lock('media')
+    if lock is None:
+        return
+    lock.seek(0)
+    lock.truncate()
+    lock.write(f'{os.getpid()} media')
+    lock.flush()
+    import gi
+    gi.require_version('GtkLayerShell', '0.1')
+    from gi.repository import GtkLayerShell as Layer
+    root = Gtk.Window()
+    root.get_style_context().add_class('sweet-dots')
+    root.get_style_context().add_class('sweet-popup')
+    root.set_app_paintable(True)
+    visual = root.get_screen().get_rgba_visual()
+    if visual:
+        root.set_visual(visual)
+    root.set_default_size(overlay_width(0.3, 320, 420), -1)
+    root.set_decorated(False)
+    root.connect('destroy', Gtk.main_quit)
+    root.connect('key-press-event', lambda widget, event: widget.destroy() if event.keyval == Gdk.KEY_Escape else False)
+    born = time.monotonic()
+    def focus_out(widget, *_):
+        # Niri hands focus back right after mapping; only honor later losses.
+        if time.monotonic() - born < 2:
+            return False
+        def check():
+            if any(window.is_active() and window.get_transient_for() == root for window in Gtk.Window.list_toplevels()):
+                return False
+            if not root.is_active():
+                root.destroy()
+            return False
+        GLib.timeout_add(150, check)
+        return False
+    root.connect('focus-out-event', focus_out)
+    Layer.init_for_window(root)
+    Layer.set_namespace(root, 'sweet-dots-media')
+    Layer.set_layer(root, Layer.Layer.OVERLAY)
+    Layer.set_exclusive_zone(root, -1)
+    Layer.set_keyboard_mode(root, Layer.KeyboardMode.ON_DEMAND)
+    prefs = settings.read_settings()
+    Layer.set_anchor(root, Layer.Edge.TOP, True)
+    Layer.set_margin(root, Layer.Edge.TOP, {'small': 32, 'medium': 40, 'large': 48}[prefs['panel_size']] + 9)
+    style()
+    content = box(spacing=8)
+    root.add(content)
+    card = PlayerCard(width=overlay_width(0.3, 320, 420), cover_size=120)
+    content.pack_start(card.widget, False, False, 0)
+    placeholder = label(tr('no_music'), 'muted')
+    content.pack_start(placeholder, False, False, 0)
+    alive = True
+
+    def mark_dead(*_):
+        nonlocal alive
+        alive = False
+    root.connect('destroy', mark_dead)
+
+    def slow(*_):
+        if not alive:
+            return False
+        card.refresh(metadata=True, position=True)
+        placeholder.set_visible(not card.widget.get_visible())
+        return True
+
+    def tick(*_):
+        if not alive:
+            return False
+        card.tick()
+        return True
+
+    os.environ['LC_ALL'] = 'C'
+    signal.signal(signal.SIGUSR1, lambda *_: GLib.idle_add(root.destroy))
+    subprocess.run(['swaync-client', '--close-panel'], check=False, stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL)
+    root.show_all()
+    card.widget.hide()
+    slow()
+    GLib.timeout_add_seconds(2, slow)
+    GLib.timeout_add_seconds(1, tick)
+    Gtk.main()
+    lock.close()
+
+
+if __name__ == '__main__':
+    if len(sys.argv) != 2 or sys.argv[1] not in ('toggle', '--close'):
+        raise SystemExit('Usage: media-overlay.py toggle|--close')
+    if sys.argv[1] == '--close':
+        toggle_lock('--close')
+    else:
+        run()

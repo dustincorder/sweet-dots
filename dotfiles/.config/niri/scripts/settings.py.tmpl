@@ -28,7 +28,8 @@ TARGETS = {
     'wlogout-style.css.tmpl': HOME / '.config/wlogout/style.css',
 }
 DEFAULT_GROUPS = {
-    'left': ['niri/workspaces'], 'center': ['custom/clock-center', 'custom/recording'],
+    'left': ['niri/workspaces'], 'center': ['custom/clock-center', 'custom/recording',
+              'custom/media', 'custom/media-toggle'],
     'right': ['tray', 'custom/language', 'network', 'custom/bluetooth', 'pulseaudio',
               'custom/power'],
 }
@@ -41,6 +42,7 @@ WIDGETS = {
     'custom/power': ('Питание', 'Power'),
     'cpu': ('Загрузка процессора', 'CPU usage'), 'memory': ('Использование памяти', 'Memory usage'),
     'custom/media': ('Медиаплеер', 'Media player'),
+    'custom/media-toggle': ('Переключатель плеера', 'Player toggle'),
     'custom/wallpaper': ('Смена обоев', 'Wallpaper picker'),
     'custom/notifications': ('Уведомления', 'Notifications'),
 }

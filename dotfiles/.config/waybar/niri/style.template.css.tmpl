@@ -83,3 +83,12 @@ tooltip {
   color: {{colors.on_surface.dark.hex}};
   padding: 7px 9px;
 }
+#custom-media, #custom-media-toggle {
+  background: {{colors.surface_container.dark.hex}};
+  border-top: 1px solid {{colors.outline_variant.dark.hex}};
+  border-bottom: 1px solid {{colors.outline_variant.dark.hex}};
+}
+#custom-media { border-left: 1px solid {{colors.outline_variant.dark.hex}}; border-radius: 9px 0 0 9px; margin-right: 0; }
+#custom-media-toggle { border-right: 1px solid {{colors.outline_variant.dark.hex}}; border-radius: 0 9px 9px 0; margin-left: 0; font-size: 15px; }
+#custom-media:hover { border-radius: 9px 0 0 9px; }
+#custom-media-toggle:hover { border-radius: 0 9px 9px 0; }

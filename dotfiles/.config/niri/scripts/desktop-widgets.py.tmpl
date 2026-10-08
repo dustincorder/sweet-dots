@@ -1,44 +1,11 @@
 #!/usr/bin/env python3
 """Always-visible desktop layer (under windows): media player + system load."""
-import hashlib
-import math
-import subprocess
-import time
-import urllib.parse
-import urllib.request
 from collections import deque
 from pathlib import Path
 
-from desktop_ui import Gdk, GLib, Gtk, async_call, box, button, command, label, palette, style
+from desktop_ui import Gtk, GLib, box, label, palette, style
 from gi.repository import Pango
-
-
-def hexrgb(value):
-    value = value.lstrip('#')
-    return tuple(int(value[i:i + 2], 16) / 255 for i in (0, 2, 4))
-
-
-def rounded(ctx, x, y, width, height, radius):
-    ctx.new_sub_path()
-    ctx.arc(x + width - radius, y + radius, radius, -math.pi / 2, 0)
-    ctx.arc(x + width - radius, y + height - radius, radius, 0, math.pi / 2)
-    ctx.arc(x + radius, y + height - radius, radius, math.pi / 2, math.pi)
-    ctx.arc(x + radius, y + radius, radius, math.pi, 3 * math.pi / 2)
-    ctx.close_path()
-
-
-def fmt_clock(seconds):
-    seconds = max(0, int(seconds))
-    return f'{seconds // 60}:{seconds % 60:02d}'
-
-
-def fmt_rate(value):
-    for unit in ('', 'K', 'M', 'G'):
-        if value < 1024:
-            text = f'{value:.1f}'.rstrip('0').rstrip('.')
-            return f'{text}{unit}'
-        value /= 1024
-    return f'{value:.1f}T'
+from player_common import PlayerCard, fmt_rate, hexrgb
 
 
 def cpu_snapshot():
@@ -125,60 +92,10 @@ def uptime_text():
     return f'up {seconds // 60}m'
 
 
-def fetch_metadata():
-    fields = command(['playerctl', 'metadata', '--format',
-                      '{{artist}}\x1f{{title}}\x1f{{mpris:artUrl}}\x1f{{mpris:length}}\x1f{{status}}']).split('\x1f')
-    while len(fields) < 5:
-        fields.append('')
-    artist, title, art, length, status = fields
-    try:
-        length = int(length) / 1_000_000
-    except (TypeError, ValueError):
-        length = 0
-    return {'artist': artist.strip(), 'title': title.strip(), 'art': art.strip(),
-            'length': length, 'status': status.strip()}
-
-
-def fetch_position():
-    try:
-        return float(command(['playerctl', 'position']))
-    except (RuntimeError, ValueError):
-        return None
-
-
-def fetch_cover(url):
-    """Download cover bytes in a worker; pixbuf creation stays on the UI thread."""
-    if not url:
-        return None
-    cache = Path.home() / '.cache/sweet-dots/covers'
-    cache.mkdir(parents=True, exist_ok=True)
-    target = cache / (hashlib.sha1(url.encode()).hexdigest() + '.img')
-    if target.exists() and target.stat().st_size:
-        return target
-    parsed = urllib.parse.urlparse(url)
-    if parsed.scheme == 'file':
-        source = Path(urllib.parse.unquote(parsed.path))
-        if source.is_file():
-            data = source.read_bytes()
-        else:
-            return None
-    else:
-        with urllib.request.urlopen(url, timeout=5) as response:
-            data = response.read(5 * 1024 * 1024)
-    if not data:
-        return None
-    temporary = target.with_suffix('.img.tmp')
-    temporary.write_bytes(data)
-    temporary.replace(target)
-    return target
-
-
 def run():
     import gi
     gi.require_version('GtkLayerShell', '0.1')
-    gi.require_version('GdkPixbuf', '2.0')
     from gi.repository import GtkLayerShell as Layer
-    from gi.repository import GdkPixbuf
     root = Gtk.Window()
     root.get_style_context().add_class('sweet-dots')
     root.get_style_context().add_class('sweet-popup')
@@ -201,159 +118,9 @@ def run():
     stack = box(spacing=10)
     root.add(stack)
 
-    # --- Player card ---
-    player_card = box(css='card')
-    player_card.set_size_request(270, -1)
-    top = box(False, 10)
-    player_card.pack_start(top, False, False, 0)
-    cover_state = {'pixbuf': None, 'url': None}
-
-    def cover_draw(widget, ctx):
-        colors = palette()
-        width = widget.get_allocated_width()
-        height = widget.get_allocated_height()
-        rounded(ctx, 0.5, 0.5, width - 1, height - 1, 18)
-        ctx.set_source_rgba(*hexrgb(colors['border']), 1)
-        ctx.set_line_width(1.5)
-        ctx.stroke()
-        center_x, center_y = width / 2, height / 2
-        radius = min(width, height) / 2 - 4
-        ctx.save()
-        ctx.arc(center_x, center_y, radius, 0, 2 * math.pi)
-        ctx.clip()
-        pixbuf = cover_state['pixbuf']
-        if pixbuf is not None:
-            diameter = radius * 2
-            scale = max(diameter / pixbuf.get_width(), diameter / pixbuf.get_height())
-            ctx.scale(scale, scale)
-            ctx.translate(center_x / scale - pixbuf.get_width() / 2,
-                          center_y / scale - pixbuf.get_height() / 2)
-            Gdk.cairo_set_source_pixbuf(ctx, pixbuf, 0, 0)
-            ctx.paint()
-        else:
-            ctx.set_source_rgba(*hexrgb(colors['hover']), 1)
-            ctx.paint()
-        ctx.restore()
-        ctx.arc(center_x, center_y, radius, 0, 2 * math.pi)
-        ctx.set_source_rgba(*hexrgb(colors['accent']), 1)
-        ctx.set_line_width(2)
-        ctx.stroke()
-        return False
-
-    cover = Gtk.DrawingArea()
-    cover.set_size_request(104, 104)
-    cover.connect('draw', cover_draw)
-    top.pack_start(cover, False, False, 0)
-    meta = box(spacing=4)
-    meta.set_hexpand(True)
-    top.pack_start(meta, True, True, 0)
-    title_label = label('—', 'dw-title')
-    title_label.set_line_wrap(False)
-    title_label.set_ellipsize(Pango.EllipsizeMode.END)
-    title_label.set_max_width_chars(18)
-    artist_label = label('', 'muted')
-    artist_label.set_line_wrap(False)
-    artist_label.set_ellipsize(Pango.EllipsizeMode.END)
-    artist_label.set_max_width_chars(18)
-    artist_label.get_style_context().add_class('small')
-    meta.pack_start(title_label, False, False, 0)
-    meta.pack_start(artist_label, False, False, 0)
-    controls = box(False, 2)
-    meta.pack_start(controls, False, False, 0)
-    def control(icon, argv):
-        slot = button(icon, lambda: subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL),
-                      'flat')
-        slot.get_style_context().add_class('big')
-        controls.pack_start(slot, False, False, 0)
-        return slot
-    control('󰒮', ['playerctl', 'previous'])
-    pause_button = control('󰏤', ['playerctl', 'play-pause'])
-    control('󰒭', ['playerctl', 'next'])
-    timeline = box(False, 8, 'tl')
-    player_card.pack_start(timeline, False, False, 0)
-    elapsed_label = label('0:00', 'muted')
-    elapsed_label.get_style_context().add_class('small')
-    total_label = label('', 'muted')
-    total_label.get_style_context().add_class('small')
-    total_label.set_xalign(1)
-    position_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
-    position_scale.set_draw_value(False)
-    position_scale.set_hexpand(True)
-    timeline.pack_start(elapsed_label, False, False, 0)
-    timeline.pack_start(position_scale, True, True, 0)
-    timeline.pack_start(total_label, False, False, 0)
-    seeking = {'active': False, 'push': False}
-    player = {'length': 0, 'visible': False}
-
-    def position_changed(scale):
-        if seeking['active'] or seeking['push'] or player['length'] <= 0:
-            return
-        elapsed_label.set_text(fmt_clock(scale.get_value()))
-    position_scale.connect('value-changed', position_changed)
-    position_scale.connect('button-press-event', lambda *_: seeking.update(active=True))
-    def seek_done(scale, *_):
-        if not seeking['active']:
-            return False
-        seeking['active'] = False
-        if player['length'] > 0:
-            subprocess.Popen(['playerctl', 'position', str(scale.get_value())],
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        return False
-    position_scale.connect('button-release-event', seek_done)
-    stack.pack_start(player_card, False, False, 0)
-
-    def set_position(value):
-        seeking['push'] = True
-        try:
-            position_scale.set_value(min(player['length'], max(0, value)))
-        finally:
-            seeking['push'] = False
-        if not seeking['active']:
-            elapsed_label.set_text(fmt_clock(value))
-
-    def update_player():
-        def metadata_done(result, error):
-            if error or not result or not result['title']:
-                player['visible'] = False
-                player_card.hide()
-                return
-            player['visible'] = True
-            info = result
-            player['length'] = info['length']
-            title_label.set_text(info['title'])
-            title_label.set_tooltip_text(info['title'])
-            artist_label.set_text(info['artist'])
-            artist_label.set_tooltip_text(info['artist'])
-            pause_button.get_child().set_text('󰐊' if info['status'] != 'Playing' else '󰏤')
-            if info['length'] > 0:
-                position_scale.set_range(0, info['length'])
-                total_label.set_text(fmt_clock(info['length']))
-                timeline.show_all()
-            else:
-                total_label.set_text('')
-                position_scale.hide()
-            if info['art'] != cover_state['url']:
-                cover_state['url'] = info['art']
-                async_call(lambda: fetch_cover(info['art']), cover_done)
-            player_card.show_all()
-            if info['length'] <= 0:
-                position_scale.hide()
-        def cover_done(result, error):
-            if error or result is None:
-                cover_state['pixbuf'] = None
-            else:
-                try:
-                    cover_state['pixbuf'] = GdkPixbuf.Pixbuf.new_from_file(str(result))
-                except Exception:
-                    cover_state['pixbuf'] = None
-            cover.queue_draw()
-        def position_done(result, error):
-            if not error and result is not None:
-                set_position(result)
-        async_call(fetch_metadata, metadata_done)
-        if player['visible']:
-            async_call(fetch_position, position_done)
-        return True
+    # --- Player card (shared widget, always-visible timeline) ---
+    player = PlayerCard()
+    stack.pack_start(player.widget, False, False, 0)
 
     # --- Load card ---
     load_card = box(css='card')
@@ -469,12 +236,21 @@ def run():
             spark.queue_draw()
         return True
 
+    def tick(*_):
+        update_load()
+        player.tick()
+        return True
+
+    def slow(*_):
+        player.refresh(metadata=True, position=True)
+        return True
+
     update_load()
-    GLib.timeout_add_seconds(1, update_load)
-    update_player()
-    GLib.timeout_add_seconds(3, update_player)
+    GLib.timeout_add_seconds(1, tick)
+    player.refresh(metadata=True, position=True)
+    GLib.timeout_add_seconds(3, slow)
     root.show_all()
-    player_card.hide()
+    player.widget.hide()
     Gtk.main()
 
 

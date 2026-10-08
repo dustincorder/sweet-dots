@@ -77,11 +77,16 @@
   "custom/media": {
     "exec": "python3 @HOME@/.config/niri/scripts/media-status.py",
     "return-type": "json",
-    "interval": 3,
-    "max-length": 26,
+    "interval": 1,
     "tooltip": true,
-    "on-click": "playerctl play-pause",
-    "on-click-right": "playerctl next"
+    "on-click": "python3 @HOME@/.config/niri/scripts/media-overlay.py toggle"
+  },
+  "custom/media-toggle": {
+    "exec": "python3 @HOME@/.config/niri/scripts/media-status.py --icon",
+    "return-type": "json",
+    "interval": 2,
+    "tooltip": true,
+    "on-click": "playerctl play-pause"
   },
   "custom/language": {
     "exec": "@HOME@/.config/niri/scripts/keyboard-layout.sh",

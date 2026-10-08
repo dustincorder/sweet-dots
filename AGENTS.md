@@ -36,10 +36,12 @@ the settings GUI. Read this file first; do not re-explore the tree.
   pack builders: wallpapers need user-supplied sources; portraits use bundled
   sprites by default — never commit generated outputs).
 - `dotfiles/.config/niri/scripts/{desktop_ui,settings_gui,applets}.py.tmpl` —
-  shared GTK3 styling, settings editor and the unified quick-settings overlay
-  (network + Bluetooth + audio in one card). `desktop-widgets.py.tmpl` —
-  always-visible bottom-layer desktop cards: media player (round cover art,
-  timeline with seek) + CPU/MEM/NET/DISK grid with sparklines.
+  shared GTK3 styling, settings editor and per-kind quick overlays
+  (network / Bluetooth / audio, one per bar button, no headers).
+  `player_common.py.tmpl` — shared media card (square cover art, smooth
+  title ticker, timeline with seek); used by `desktop-widgets.py.tmpl`
+  (always-visible bottom-layer player + CPU/MEM/NET/DISK grid) and
+  `media-overlay.py.tmpl` (panel player popup).
   `theme.json.tmpl` is Matugen's palette source; its output is
   `$HOME/.config/sweet-dots/theme.json`.
 - `dotfiles/.config/niri/scripts/panel.py.tmpl` — one supervised Waybar per user,

@@ -22,7 +22,7 @@ new windows take full column width; splitting is always manual.
 | Clipboard | wl-clipboard + cliphist + rofi | `scripts/clipboard-menu.sh` |
 | Status providers | python3 one-shot JSON | `scripts/{clock,i18n,media-status,keyboard-layout,bluetooth-status}.py/.sh` |
 | Controls | GTK3 + gtk-layer-shell | `scripts/{applets,desktop_ui}.py`, `sweet-dots/theme.json` |
-| Desktop widgets | GTK3 bottom-layer cards | `scripts/desktop-widgets.py`: player (cover + timeline + seek) + CPU/MEM/NET/DISK grid |
+| Desktop widgets | GTK3 bottom-layer cards | `scripts/desktop-widgets.py`: player (square cover, smooth title ticker, timeline + seek) + CPU/MEM/NET/DISK grid |
 | Panel recovery | Python supervisor | `scripts/panel.py` |
 | Settings GUI + renderer | python3 + GTK3 | `scripts/settings.py` |
 | Shell | Zsh + Oh My Zsh + fastfetch | `.zshrc`, `.oh-my-zsh/...`, `fastfetch/` |
