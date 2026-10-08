@@ -160,9 +160,9 @@ def fetch_cover(url):
 class Marquee(Gtk.DrawingArea):
     """Smooth pixel ticker: hold head, glide through, hold tail, snap back."""
 
-    HOLD_HEAD = 2200
-    HOLD_TAIL = 1600
-    SPEED = 34
+    HOLD_HEAD =7000
+    HOLD_TAIL =900
+    SPEED =26
 
     def __init__(self):
         super().__init__()
@@ -237,10 +237,12 @@ class Marquee(Gtk.DrawingArea):
 class PlayerCard:
     """Cover + title/artist + controls + timeline. Hide the widget when idle."""
 
-    def __init__(self, width=270, cover_size=104):
+    def __init__(self, width=270, cover_size=104, timeline=True):
         self.state = {'length': 0, 'visible': False}
         self.seeking = {'active': False, 'push': False}
         self.cover_state = {'pixbuf': None, 'url': None}
+        self.has_timeline = timeline
+        self.cover_size = cover_size
         card = box(css='card')
         card.set_size_request(width, -1)
         self.card = card
@@ -256,11 +258,8 @@ class PlayerCard:
             if pixbuf is not None:
                 ctx.save()
                 ctx.clip()
-                scale = max(width / pixbuf.get_width(), height / pixbuf.get_height())
-                ctx.scale(scale, scale)
-                ctx.translate(width / scale / 2 - pixbuf.get_width() / 2,
-                              height / scale / 2 - pixbuf.get_height() / 2)
-                Gdk.cairo_set_source_pixbuf(ctx, pixbuf, 0, 0)
+                Gdk.cairo_set_source_pixbuf(ctx, pixbuf,
+                                (width - pixbuf.get_width()) /2, (height - pixbuf.get_height()) /2)
                 ctx.paint()
                 ctx.restore()
             else:
@@ -285,13 +284,15 @@ class PlayerCard:
         meta.pack_start(self.title, False, False, 0)
         meta.pack_start(self.artist_label, False, False, 0)
         controls = box(False, 0)
+        controls.set_halign(Gtk.Align.CENTER)
         meta.pack_start(controls, False, False, 0)
         controls.pack_start(self._control('󰒮', ['playerctl', 'previous']), False, False, 0)
         self.pause_button = self._control('󰏤', ['playerctl', 'play-pause'])
         controls.pack_start(self.pause_button, False, False, 0)
         controls.pack_start(self._control('󰒭', ['playerctl', 'next']), False, False, 0)
         timeline = box(False, 8, 'tl')
-        card.pack_start(timeline, False, False, 0)
+        if self.has_timeline:
+            card.pack_start(timeline, False, False, 0)
         self.elapsed_label = label('0:00', 'muted')
         self.elapsed_label.get_style_context().add_class('small')
         self.total_label = label('', 'muted')
@@ -322,7 +323,7 @@ class PlayerCard:
     def _control(icon, argv):
         slot = button(icon, lambda: subprocess.Popen(argv, stdout=subprocess.DEVNULL,
                                                       stderr=subprocess.DEVNULL), 'flat')
-        slot.get_style_context().add_class('big')
+        slot.get_style_context().add_class('huge')
         return slot
 
     @property
@@ -382,17 +383,16 @@ class PlayerCard:
         if result['length'] > 0:
             self.position_scale.set_range(0, result['length'])
             self.total_label.set_text(fmt_clock(result['length']))
-            self.position_scale.show()
-            self.stream_bar.hide()
         else:
             self.total_label.set_text('')
-            self.position_scale.hide()
-            self.stream_bar.show()
         if result['art'] != self.cover_state['url']:
             self.cover_state['url'] = result['art']
             async_call(lambda: fetch_cover(result['art']), self._cover_done)
         self.card.show_all()
-        if result['length'] <= 0:
+        if result['length'] >0:
+            self.position_scale.show()
+            self.stream_bar.hide()
+        else:
             self.position_scale.hide()
             self.stream_bar.show()
 
@@ -401,7 +401,11 @@ class PlayerCard:
             self.cover_state['pixbuf'] = None
         else:
             try:
-                self.cover_state['pixbuf'] = GdkPixbuf.Pixbuf.new_from_file(str(result))
+                pixbuf = GdkPixbuf.Pixbuf.new_from_file(str(result))
+                factor = max(self.cover_size / pixbuf.get_width(), self.cover_size / pixbuf.get_height())
+                scaled_w = max(1, round(pixbuf.get_width() * factor))
+                scaled_h = max(1, round(pixbuf.get_height() * factor))
+                self.cover_state['pixbuf'] = pixbuf.scale_simple(scaled_w, scaled_h, GdkPixbuf.InterpType.HYPER)
             except Exception:
                 self.cover_state['pixbuf'] = None
         self.cover.queue_draw()

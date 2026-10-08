@@ -52,7 +52,7 @@ def main():
         raise SystemExit(0)
     full = f'{artist} — {title}' if artist else title
     if '--icon' in sys.argv[1:]:
-        print(json.dumps({'text': '󰏤' if status == 'Playing' else '󰐊',
+        print(json.dumps({'text': '❚❚' if status == 'Playing' else '▶',
                           'tooltip': f'{status}: {full}'}, ensure_ascii=False))
         return
     print(json.dumps({'text': marquee(full), 'tooltip': f'{status}: {full}'},

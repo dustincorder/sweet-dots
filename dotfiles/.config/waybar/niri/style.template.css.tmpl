@@ -17,7 +17,7 @@ window#waybar > box {
 }
 #workspaces, #custom-clock-center, #tray, #network, #custom-bluetooth,
 #custom-language, #pulseaudio, #custom-recording, #custom-power, #cpu, #memory,
-#custom-media, .modules-left, .modules-center, .modules-right {
+#custom-media, #custom-media-toggle, .modules-left, .modules-center, .modules-right {
   margin: 3px 2px;
 }
 #workspaces {
@@ -42,7 +42,7 @@ window#waybar > box {
 #custom-clock-center { color: {{colors.on_surface.dark.hex}}; padding: 0 10px; }
 #tray { padding: 0 5px; }
 #network, #custom-bluetooth, #custom-language, #pulseaudio,
-#custom-recording, #custom-power, #cpu, #memory, #custom-media {
+#custom-recording, #custom-power, #cpu, #memory, #custom-media, #custom-media-toggle {
   color: {{colors.on_surface.dark.hex}};
   padding: 0 7px;
 }
@@ -83,12 +83,16 @@ tooltip {
   color: {{colors.on_surface.dark.hex}};
   padding: 7px 9px;
 }
-#custom-media, #custom-media-toggle {
+#custom-media, #custom-media-toggle, #custom-bluetooth, #pulseaudio {
   background: {{colors.surface_container.dark.hex}};
   border-top: 1px solid {{colors.outline_variant.dark.hex}};
   border-bottom: 1px solid {{colors.outline_variant.dark.hex}};
 }
-#custom-media { border-left: 1px solid {{colors.outline_variant.dark.hex}}; border-radius: 9px 0 0 9px; margin-right: 0; }
-#custom-media-toggle { border-right: 1px solid {{colors.outline_variant.dark.hex}}; border-radius: 0 9px 9px 0; margin-left: 0; font-size: 15px; }
-#custom-media:hover { border-radius: 9px 0 0 9px; }
-#custom-media-toggle:hover { border-radius: 0 9px 9px 0; }
+#custom-media-toggle { border-left: 1px solid {{colors.outline_variant.dark.hex}}; border-radius: 9px 0 0 9px; margin-right: 0; font-size: 13px; padding: 0 7px; }
+#custom-media { border-right: 1px solid {{colors.outline_variant.dark.hex}}; border-radius: 0 9px 9px 0; margin-left: 0; }
+#custom-media-toggle:hover { border-radius: 9px 0 0 9px; }
+#custom-media:hover { border-radius: 0 9px 9px 0; }
+#custom-bluetooth { border-left: 1px solid {{colors.outline_variant.dark.hex}}; border-radius: 9px 0 0 9px; margin-right: 0; }
+#pulseaudio { border-right: 1px solid {{colors.outline_variant.dark.hex}}; border-radius: 0 9px 9px 0; margin-left: 0; }
+#custom-bluetooth:hover { border-radius: 9px 0 0 9px; }
+#pulseaudio:hover { border-radius: 0 9px 9px 0; }

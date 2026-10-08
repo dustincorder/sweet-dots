@@ -8,7 +8,7 @@ import subprocess
 import sys
 import time
 
-from desktop_ui import Gdk, GLib, Gtk, box, label, style
+from desktop_ui import Gdk, GLib, Gtk, box, grab_popup, label, style
 from i18n import tr
 from player_common import PlayerCard, overlay_width
 import settings
@@ -94,7 +94,7 @@ def run():
     style()
     content = box(spacing=8)
     root.add(content)
-    card = PlayerCard(width=overlay_width(0.3, 320, 420), cover_size=120)
+    card = PlayerCard(width=overlay_width(0.3, 320, 420), cover_size=120, timeline=True)
     content.pack_start(card.widget, False, False, 0)
     placeholder = label(tr('no_music'), 'muted')
     content.pack_start(placeholder, False, False, 0)
@@ -122,6 +122,7 @@ def run():
     signal.signal(signal.SIGUSR1, lambda *_: GLib.idle_add(root.destroy))
     subprocess.run(['swaync-client', '--close-panel'], check=False, stdout=subprocess.DEVNULL,
                    stderr=subprocess.DEVNULL)
+    grab_popup(root)
     root.show_all()
     card.widget.hide()
     slow()

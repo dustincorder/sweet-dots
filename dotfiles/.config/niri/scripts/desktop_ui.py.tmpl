@@ -80,6 +80,7 @@ def style():
         .sweet-dots .flat label { color: %(accent)s; }
         .sweet-dots .flat:hover { background: %(hover)s; }
         .sweet-dots .big { font-size: 17px; }
+        .sweet-dots .huge { font-size: 26px; }
         .sweet-dots .small { font-size: 11px; }
         .sweet-dots .pct { font-size: 21px; font-weight: bold; }
         .sweet-dots .cell { background: %(hover)s; border-radius: 12px; padding: 10px 12px; }
@@ -97,6 +98,31 @@ def style():
                                              Gtk.STYLE_PROVIDER_PRIORITY_USER)
     GLib.timeout_add_seconds(2, refresh)
     return provider
+
+
+def grab_popup(root):
+    """Menu-style popdown: grab the seat, destroy the window on any outside click."""
+    def on_map(widget, *_):
+        window = widget.get_window()
+        seat = widget.get_display().get_default_seat()
+        tries = [0]
+        def attempt():
+            status = seat.grab(window, Gdk.SeatCapabilities.ALL, True, None, None, None)
+            if status != Gdk.GrabStatus.SUCCESS:
+                tries[0] +=1
+                if tries[0] <20:
+                    GLib.timeout_add(50, attempt)
+            return False
+        attempt()
+    def on_button(widget, event):
+        allocation = widget.get_allocation()
+        if not (0 <= event.x <= allocation.width and 0 <= event.y <= allocation.height):
+            widget.destroy()
+            return True
+        return False
+    root.connect('map-event', on_map)
+    root.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
+    root.connect('button-press-event', on_button)
 
 
 def box(vertical=True, spacing=12, css=None):

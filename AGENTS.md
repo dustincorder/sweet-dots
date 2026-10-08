@@ -36,8 +36,10 @@ the settings GUI. Read this file first; do not re-explore the tree.
   pack builders: wallpapers need user-supplied sources; portraits use bundled
   sprites by default — never commit generated outputs).
 - `dotfiles/.config/niri/scripts/{desktop_ui,settings_gui,applets}.py.tmpl` —
-  shared GTK3 styling, settings editor and per-kind quick overlays
-  (network / Bluetooth / audio, one per bar button, no headers).
+  shared GTK3 styling, settings editor and the unified control-center
+  overlay (volume + brightness sliders, audio output selector, Bluetooth
+  toggle with device expander + timed scan, mic mute; opened from any
+  Bluetooth/volume panel button, closes on outside click).
   `player_common.py.tmpl` — shared media card (square cover art, smooth
   title ticker, timeline with seek); used by `desktop-widgets.py.tmpl`
   (always-visible bottom-layer player + CPU/MEM/NET/DISK grid) and
@@ -121,7 +123,7 @@ Default panel: exactly the configured 2/3/4 named workspace buttons left,
 rendered as `group/workspaces` with custom modules (released Waybar support). Clock centered
 with the recording indicator next to it (click → notification center),
 then tray + keyboard layout, network + Bluetooth
-+ volume, then power on the right. Network/Bluetooth/volume clicks open separate GTK layer-shell overlays;
++ volume as one joined pill, then power on the right. Bluetooth/volume clicks open one unified GTK layer-shell control center;
 right-clicks open native editors (audio: mute; middle-click: mixer). Clipboard is keyboard-only
 (`Mod+V`, no panel button); settings open on `Mod+Shift+S`.
 

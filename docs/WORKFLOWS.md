@@ -97,9 +97,9 @@ Blueman presentation processes inside Niri, leaving the network/BlueZ
 services and the rest of the tray available. Autostart overrides exclude
 these two applets from Niri on subsequent logins.
 
-Network/Bluetooth/audio left-clicks open separate GTK layer-shell controls.
-Clicking the same button again, Escape, focus loss or × closes its overlay;
-opening another closes the previous one. The clock closes controls and
+Bluetooth/audio left-clicks open one unified GTK layer-shell control center
+(volume + brightness sliders, output selector, Bluetooth expander with a
+one-minute scan). Clicking outside, the same button again or Escape closes it. The clock closes controls and
 opens only calendar/full date, notifications and media. All overlay gaps
 follow the panel height and position.
 

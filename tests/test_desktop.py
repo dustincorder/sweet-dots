@@ -62,8 +62,8 @@ class DesktopTests(unittest.TestCase):
                     self.assertEqual(len(bar['group/workspaces']['modules']), count)
                     self.assertNotIn('niri/workspaces', bar['modules-left'])
                     self.assertNotIn(f'custom/workspace-{count + 1}', bar)
-                    for module, kind in (('network', 'network'), ('custom/bluetooth', 'bluetooth'), ('pulseaudio', 'audio')):
-                        self.assertTrue(bar[module]['on-click'].endswith('applets.py ' + kind))
+                    for module in ('custom/bluetooth', 'pulseaudio'):
+                        self.assertTrue(bar[module]['on-click'].endswith('applets.py toggle'))
                     center = json.loads(self.settings.render('swaync-config.json.tmpl', prefs))
                     self.assertEqual(set(center['widgets']), {'calendar', 'title', 'notifications'})
                     self.assertEqual(center[f'control-center-margin-{position}'], 49)

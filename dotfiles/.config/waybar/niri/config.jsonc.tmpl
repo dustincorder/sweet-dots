@@ -38,21 +38,21 @@
     "format-ethernet": "󰈀",
     "format-disconnected": "󰤭",
     "tooltip-format": "{ifname}: {ipaddr}",
-    "on-click": "python3 @HOME@/.config/niri/scripts/applets.py network",
+    "on-click": "python3 @HOME@/.config/niri/scripts/applets.py toggle",
     "on-click-right": "nm-connection-editor"
   },
   "custom/bluetooth": {
     "exec": "@HOME@/.config/niri/scripts/bluetooth-status.sh",
     "return-type": "json",
     "interval": 8,
-    "on-click": "python3 @HOME@/.config/niri/scripts/applets.py bluetooth",
+    "on-click": "python3 @HOME@/.config/niri/scripts/applets.py toggle",
     "on-click-right": "blueman-manager"
   },
   "pulseaudio": {
     "format": "{icon} {volume}%",
     "format-muted": "󰝟",
     "format-icons": {"default": ["󰕿", "󰖀", "󰕾"]},
-    "on-click": "python3 @HOME@/.config/niri/scripts/applets.py audio",
+    "on-click": "python3 @HOME@/.config/niri/scripts/applets.py toggle",
     "on-click-right": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle",
     "on-click-middle": "pavucontrol",
     "scroll-step": 5
