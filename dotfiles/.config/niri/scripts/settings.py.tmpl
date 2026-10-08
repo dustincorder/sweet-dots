@@ -131,18 +131,24 @@ def palette():
         return dict(FALLBACK_PALETTE)
 
 
-def screen_width():
+def screen_size():
     try:
         outputs = json.loads(subprocess.run(['niri', 'msg', '--json', 'outputs'], capture_output=True,
                                              text=True, timeout=2, check=True).stdout)
-        widths = [output.get('logical', {}).get('width', 0) or output.get('physical', {}).get('width', 0)
-                  for name, output in (outputs.items() if isinstance(outputs, dict) else [])]
-        widths = [width for width in widths if width]
-        if widths:
-            return max(widths)
+        items = outputs.items() if isinstance(outputs, dict) else []
+        sizes = [((output.get('logical') or {}).get('width', 0) or (output.get('physical') or {}).get('width', 0),
+                  (output.get('logical') or {}).get('height', 0) or (output.get('physical') or {}).get('height', 0))
+                 for _, output in items]
+        sizes = [(width, height) for width, height in sizes if width and height]
+        if sizes:
+            return max(sizes)
     except (OSError, ValueError, subprocess.SubprocessError):
         pass
-    return 1366
+    return (1366, 768)
+
+
+def screen_width():
+    return screen_size()[0]
 
 
 def render(template_name, prefs):
@@ -177,9 +183,13 @@ def render(template_name, prefs):
     custom_keybinds = [f'    {shortcut["key"]} {{ spawn-sh {json.dumps(shortcut["command"], ensure_ascii=False)}; }}' for shortcut in prefs['shortcuts']]
     sizes = {'small': 32, 'medium': 40, 'large': 48}
     colors = palette()
-    button_width = min(200, max(120, (screen_width() - 96) // 5 - 8))
+    screen_w, screen_h = screen_size()
+    button_width = min(200, max(120, (screen_w - 96) // 5 - 8))
     button_height = int(button_width * 0.84)
     icon_size = max(40, int(button_width * 0.32))
+    # wlogout stretches buttons over the whole screen: pin the single row to
+    # the vertical center with top/bottom margins.
+    margin_tb = max(24, (screen_h - button_height - 24) // 2)
     widget_sizes = {'small': (11, 25), 'medium': (13, 31), 'large': (15, 38)}
     font_size, button_size = widget_sizes[prefs['widget_size']]
     workspace_ids = [f'custom/workspace-{i}' for i in range(1, count + 1)]
@@ -223,6 +233,7 @@ def render(template_name, prefs):
         '@WLO_HOVER@': hex_alpha(colors['hover'], 0.98), '@WLO_BORDER@': hex_alpha(colors['border'], 0.35),
         '@WLO_TEXT@': colors['text'], '@WLO_ACCENT@': colors['accent'],
         '@WLO_ICON@': str(icon_size), '@WLO_BTN_W@': str(button_width), '@WLO_BTN_H@': str(button_height),
+        '@WLO_MARGIN_TB@': str(margin_tb),
         '@FF_SYSTEM@': 'система' if lang == 'ru' else 'system', '@FF_KERNEL@': 'ядро' if lang == 'ru' else 'kernel',
         '@FF_UPTIME@': 'время работы' if lang == 'ru' else 'uptime', '@FF_PACKAGES@': 'пакеты' if lang == 'ru' else 'packages',
         '@FF_SESSION@': 'сеанс' if lang == 'ru' else 'session', '@FF_TERMINAL@': 'терминал' if lang == 'ru' else 'terminal',
