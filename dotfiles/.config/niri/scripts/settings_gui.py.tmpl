@@ -4,7 +4,7 @@ import copy
 import re
 import time
 
-from desktop_ui import Gtk, GLib, async_call, box, button, label, style
+from desktop_ui import Gtk, Gdk, GLib, async_call, box, button, label, style
 import settings
 
 
@@ -12,8 +12,10 @@ def run():
     prefs = copy.deepcopy(settings.read_settings())
     root = Gtk.Window()
     root.set_default_size(960, 700)
+    root.set_decorated(False)
     root.get_style_context().add_class('sweet-dots')
     root.connect('destroy', Gtk.main_quit)
+    root.connect('key-press-event', lambda widget, event: widget.destroy() if event.keyval == Gdk.KEY_Escape else False)
     style()
     content = box()
     content.set_border_width(24)
@@ -29,7 +31,10 @@ def run():
         labels.append((widget, key))
         return widget
 
-    content.pack_start(translated('name', 'heading'), False, False, 0)
+    head = box(False, 10)
+    head.pack_start(translated('name', 'heading'), True, True, 0)
+    head.pack_end(button('×', root.destroy), False, False, 0)
+    content.pack_start(head, False, False, 0)
     # Preview: a mini screen frame with the live bar strip inside it.
     preview = box(css='pv-screen')
     preview.set_size_request(-1, 108)
