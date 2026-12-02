@@ -70,6 +70,10 @@ fi
 if ! command -v bash >/dev/null 2>&1; then
   printf 'Warning: desktop helper scripts require Bash at runtime / Внимание: скриптам рабочего стола нужен Bash.\n' >&2
 fi
+if ! command -v qs >/dev/null 2>&1; then
+  printf 'Quickshell is optional for the new desktop shell; until installed, Waybar/SwayNC remain active.\n'
+  printf 'Для нового shell: sudo pacman -S --needed quickshell (пока его нет, работает Waybar/SwayNC).\n'
+fi
 if command -v pacman >/dev/null 2>&1; then
   set -- \
     niri waybar rofi swaync wlogout kitty alacritty matugen awww hyprlock hypridle hyprpolkitagent \
@@ -77,7 +81,8 @@ if command -v pacman >/dev/null 2>&1; then
     nautilus grim slurp satty gpu-screen-recorder wl-clipboard cliphist imagemagick playerctl \
     networkmanager bluez pipewire pipewire-pulse libpulse wireplumber brightnessctl \
     network-manager-applet blueman pavucontrol xdg-user-dirs libnotify \
-    xdg-desktop-portal xdg-desktop-portal-gnome xdg-desktop-portal-kde
+    xdg-desktop-portal xdg-desktop-portal-gnome xdg-desktop-portal-kde \
+    inter-font ttf-jetbrains-mono-nerd ttf-nerd-fonts-symbols
   installed_names="$(LC_ALL=C pacman -Qq "$@" 2>/dev/null)" || true
   repo_names="$(LC_ALL=C pacman -Si "$@" 2>/dev/null | awk '/^Name/ {print $3}')" || true
   missing_repo=''
@@ -221,7 +226,7 @@ printf 'Language / Язык: %s · workspaces / рабочих мест: %s\n' "
 python3 "$HOME/.config/niri/scripts/settings.py" --setup --language "$language" --workspaces "$workspaces"
 rm -f "$HOME/.local/share/sweet-dots/fastfetch-portrait.ansi" "$HOME/.local/share/sweet-dots/fastfetch-portrait.png"
 if [ -n "${NIRI_SOCKET:-}" ]; then
-  python3 "$HOME/.config/niri/scripts/wallpaper.py" --apply-current
+  python3 "$HOME/.config/niri/scripts/wallpaper.py" --reapply-current
 fi
 printf 'Installed. Existing files were backed up to: %s\n' "$backup_root"
 printf 'Bundled wallpapers installed; add more under ~/.local/share/niri/wallpapers.\n'

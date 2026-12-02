@@ -1,0 +1,429 @@
+#!/usr/bin/env python3
+"""Cairo previews of the Quickshell bar and desktop widgets for the settings window.
+
+Geometry mirrors quickshell/sweet-dots/Theme.qml, so the preview follows the same
+panel size, widget size, corner style, widget width and module groups as the shell.
+"""
+import time
+from pathlib import Path
+
+import gi
+gi.require_version('PangoCairo', '1.0')
+from gi.repository import Gdk, GdkPixbuf, GLib, Pango, PangoCairo
+
+from desktop_ui import Gtk, icon_pixbuf, mix, palette
+
+WALLPAPER = Path.home() / '.local/share/niri/wallpapers/current.jpg'
+SCREEN = (1366, 768)
+DAYS = {'ru': ('пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'), 'en': ('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun')}
+MONTHS = {'ru': ('янв.', 'февр.', 'мар.', 'апр.', 'мая', 'июн.', 'июл.', 'авг.', 'сент.', 'окт.', 'нояб.', 'дек.'),
+          'en': ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')}
+WORDS = {'ru': {'now': 'Сейчас играет', 'system': 'Система', 'up': 'работает 1d 5h'},
+         'en': {'now': 'Now playing', 'system': 'System', 'up': 'up 1d 5h'}}
+CLUSTERS = {'cpu': 'stats', 'memory': 'stats', 'network': 'sys', 'custom/bluetooth': 'sys', 'pulseaudio': 'sys'}
+ICONS = {'cpu': 'cpu', 'memory': 'memory', 'network': 'wifi', 'custom/bluetooth': 'bluetooth',
+         'pulseaudio': 'volume-high', 'custom/power': 'power', 'custom/notifications': 'bell',
+         'custom/wallpaper': 'image'}
+SAMPLE = {'cpu': '42%', 'memory': '47%'}
+_cache = {}
+
+
+def rgb(value):
+    return tuple(int(value[i:i + 2], 16) / 255 for i in (1, 3, 5))
+
+
+def tone(value, alpha=1.0):
+    return (*rgb(value), alpha)
+
+
+def blend(base, tint, ratio, alpha):
+    return (*rgb(mix(base, tint, ratio)), alpha)
+
+
+def metrics(prefs):
+    panel, widget = prefs.get('panel_size', 'medium'), prefs.get('widget_size', 'medium')
+    scale = {'sharp': 0.4, 'round': 1.4}.get(prefs.get('corner_style'), 1.0)
+    strip = {'small': 36, 'medium': 40, 'large': 46}.get(panel, 40)
+    bar_radius = round({'small': 13, 'medium': 15, 'large': 17}.get(panel, 15) * scale)
+    return {
+        'strip': strip, 'mx': 10, 'my': 5, 'pad': 4, 'window': strip + 10, 'chip': strip - 8,
+        'bar_r': bar_radius, 'chip_r': max(3, bar_radius - 4), 'card_r': round(18 * scale),
+        'tile_r': round(12 * scale),
+        'font': {'small': 12, 'medium': 13, 'large': 14}.get(widget, 13),
+        'icon': {'small': 15, 'medium': 17, 'large': 19}.get(widget, 17),
+        'desk': {'compact': 380, 'wide': 500}.get(prefs.get('widget_width'), 430),
+    }
+
+
+class Painter:
+    def __init__(self, ctx, prefs, scale):
+        self.ctx, self.prefs, self.scale = ctx, prefs, scale
+        self.m = metrics(prefs)
+        self.lang = prefs.get('language', 'ru') if prefs.get('language') in ('ru', 'en') else 'ru'
+        p = palette()
+        self.p = p
+        self.c = {
+            'bar_top': blend(p['surface'], p['accent'], 0.14, 0.95), 'bar_bottom': blend(p['bg'], p['accent'], 0.06, 0.96),
+            'card_top': blend(p['surface'], p['accent'], 0.10, 0.95), 'card_bottom': blend(p['bg'], p['accent'], 0.05, 0.96),
+            'tile': blend(p['hover'], p['accent'], 0.10, 0.68), 'chip': blend(p['hover'], p['accent'], 0.08, 0.62),
+            'soft': tone(p['accent'], 0.20), 'line': tone(p['accent'], 0.22), 'bevel': (1, 1, 1, 0.09),
+        }
+
+    def path(self, x, y, w, h, radii):
+        ctx = self.ctx
+        tl, tr, br, bl = [min(r, w / 2, h / 2) for r in radii]
+        ctx.new_sub_path()
+        ctx.arc(x + w - tr, y + tr, tr, -1.5708, 0)
+        ctx.arc(x + w - br, y + h - br, br, 0, 1.5708)
+        ctx.arc(x + bl, y + h - bl, bl, 1.5708, 3.1416)
+        ctx.arc(x + tl, y + tl, tl, 3.1416, 4.7124)
+        ctx.close_path()
+
+    def box(self, x, y, w, h, radius, color, radii=None):
+        self.path(x, y, w, h, radii or (radius,) * 4)
+        self.ctx.set_source_rgba(*color)
+        self.ctx.fill()
+
+    def chrome(self, x, y, w, h, radius, top, bottom):
+        import cairo
+        ctx = self.ctx
+        gradient = cairo.LinearGradient(0, y, 0, y + h)
+        gradient.add_color_stop_rgba(0, *top)
+        gradient.add_color_stop_rgba(1, *bottom)
+        self.path(x, y, w, h, (radius,) * 4)
+        ctx.set_source(gradient)
+        ctx.fill_preserve()
+        ctx.set_source_rgba(*self.c['line'])
+        ctx.set_line_width(1)
+        ctx.stroke()
+        inset = max(4, radius - 4)
+        ctx.set_source_rgba(*self.c['bevel'])
+        ctx.rectangle(x + inset, y + 1, max(0, w - inset * 2), 1)
+        ctx.fill()
+
+    def layout(self, text, size, weight=Pango.Weight.NORMAL):
+        layout = PangoCairo.create_layout(self.ctx)
+        description = Pango.FontDescription('Inter')
+        description.set_weight(weight)
+        description.set_absolute_size(size * Pango.SCALE)
+        layout.set_font_description(description)
+        layout.set_text(text, -1)
+        return layout
+
+    def text_width(self, text, size, weight=Pango.Weight.NORMAL):
+        return self.layout(text, size, weight).get_pixel_size()[0]
+
+    def text(self, x, y, text, size, color, weight=Pango.Weight.NORMAL, align='left', box_h=None, max_w=None):
+        layout = self.layout(text, size, weight)
+        if max_w:
+            layout.set_width(int(max_w * Pango.SCALE))
+            layout.set_ellipsize(Pango.EllipsizeMode.END)
+        width, height = layout.get_pixel_size()
+        if align == 'right':
+            x -= width
+        elif align == 'center':
+            x -= width / 2
+        self.ctx.move_to(x, y + ((box_h - height) / 2 if box_h else 0))
+        self.ctx.set_source_rgba(*color)
+        PangoCairo.show_layout(self.ctx, layout)
+        return width
+
+    def icon(self, name, x, y, size, color):
+        pixels = max(8, int(size * self.scale * 2))
+        key = (name, pixels, color)
+        if key not in _cache:
+            _cache[key] = icon_pixbuf(name, pixels, color)
+        pixbuf = _cache[key]
+        if pixbuf is None:
+            return
+        ctx = self.ctx
+        ctx.save()
+        ctx.translate(x, y)
+        ctx.scale(size / pixbuf.get_width(), size / pixbuf.get_height())
+        Gdk.cairo_set_source_pixbuf(ctx, pixbuf, 0, 0)
+        ctx.paint()
+        ctx.restore()
+
+    def wallpaper(self, width, height):
+        ctx = self.ctx
+        try:
+            target = WALLPAPER.resolve()
+            stamp = (str(target), target.stat().st_mtime)
+        except OSError:
+            stamp = None
+        if stamp and _cache.get('wall_key') != stamp:
+            try:
+                _cache['wall'] = GdkPixbuf.Pixbuf.new_from_file_at_scale(stamp[0], 1100, -1, True)
+            except GLib.Error:
+                _cache['wall'] = None
+            _cache['wall_key'] = stamp
+        pixbuf = _cache.get('wall') if stamp else None
+        if pixbuf is None:
+            ctx.set_source_rgba(*tone(self.p['bg']))
+            ctx.rectangle(0, 0, width, height)
+            ctx.fill()
+            return
+        factor = max(width / pixbuf.get_width(), height / pixbuf.get_height())
+        ctx.save()
+        ctx.rectangle(0, 0, width, height)
+        ctx.clip()
+        ctx.translate((width - pixbuf.get_width() * factor) / 2, (height - pixbuf.get_height() * factor) / 2)
+        ctx.scale(factor, factor)
+        Gdk.cairo_set_source_pixbuf(ctx, pixbuf, 0, 0)
+        ctx.paint()
+        ctx.restore()
+
+    # ---- bar ----
+    def caption(self, key):
+        if key in SAMPLE:
+            return SAMPLE[key]
+        if key == 'custom/language':
+            return self.lang.upper()
+        if key == 'custom/clock-center':
+            now = time.localtime()
+            clock = time.strftime('%H:%M', now)
+            if not self.prefs.get('clock_date'):
+                return clock
+            return f"{DAYS[self.lang][now.tm_wday]}, {now.tm_mday} {MONTHS[self.lang][now.tm_mon - 1]} · {clock}"
+        match = key.startswith('custom/user-shortcut-') and key.rsplit('-', 1)[-1]
+        if match and match.isdigit() and int(match) <= len(self.prefs.get('shortcuts', [])):
+            return str(self.prefs['shortcuts'][int(match) - 1].get('label', ''))
+        return ''
+
+    def bar_items(self, keys):
+        m, items = self.m, []
+        index = 0
+        while index < len(keys):
+            key = keys[index]
+            nxt = keys[index + 1] if index + 1 < len(keys) else ''
+            if key == 'niri/workspaces':
+                count = int(self.prefs.get('workspaces', 2))
+                items.append({'kind': 'ws', 'w': 6 + sum(32 if n == 0 else 26 for n in range(count)) + 3 * (count - 1)})
+            elif key == 'tray':
+                items.append({'kind': 'tray', 'w': 10 + 3 * (m['chip'] - 4) + 2 * 4})
+            elif key in ('custom/media-toggle', 'custom/media'):
+                joined = key == 'custom/media-toggle' and nxt == 'custom/media'
+                if key == 'custom/media' and index and keys[index - 1] == 'custom/media-toggle':
+                    index += 1
+                    continue
+                circle = key == 'custom/media-toggle'
+                label = 'Artist — Track' if (joined or key == 'custom/media') else ''
+                width = 10 + (m['chip'] - 8 if circle else 0) + (7 if circle and label else 0) + \
+                        (min(self.text_width(label, m['font'], Pango.Weight.MEDIUM), 210) if label else 0)
+                items.append({'kind': 'media', 'w': width, 'circle': circle, 'label': label})
+                index += 2 if joined else 1
+                continue
+            elif key == 'custom/recording':
+                pass
+            else:
+                icon, caption = ICONS.get(key, ''), self.caption(key)
+                if icon or caption:
+                    body = (m['icon'] if icon else 0) + (6 if icon and caption else 0)
+                    if caption:
+                        body += self.text_width('100%' if key in SAMPLE else caption, m['font'], Pango.Weight.MEDIUM)
+                    items.append({'kind': 'chip', 'key': key, 'icon': icon, 'caption': caption,
+                                  'w': body + (9 if not caption else 10) * 2, 'cluster': CLUSTERS.get(key, '')})
+            index += 1
+        for i, item in enumerate(items):
+            cluster = item.get('cluster', '')
+            item['jl'] = bool(cluster) and i > 0 and items[i - 1].get('cluster') == cluster
+            item['jr'] = bool(cluster) and i + 1 < len(items) and items[i + 1].get('cluster') == cluster
+        return items
+
+    def draw_item(self, item, x, y):
+        m, p, c = self.m, self.p, self.c
+        h, r = m['chip'], m['chip_r']
+        if item['kind'] == 'ws':
+            self.box(x, y, item['w'], h, r, c['chip'])
+            cx = x + 3
+            for n in range(int(self.prefs.get('workspaces', 2))):
+                w = 32 if n == 0 else 26
+                if n == 0:
+                    self.box(cx, y + 3, w, h - 6, max(3, r - 3), tone(p['accent']))
+                self.text(cx + w / 2, y + 3, str(n + 1), m['font'], tone(p['on_accent'] if n == 0 else p['muted']),
+                          Pango.Weight.BOLD, 'center', h - 6)
+                cx += w + 3
+        elif item['kind'] == 'tray':
+            self.box(x, y, item['w'], h, r, c['chip'])
+            cx = x + 5
+            for _ in range(3):
+                self.box(cx + 4, y + 6, h - 12, h - 12, 4, tone(p['muted'], 0.55))
+                cx += h - 4 + 4
+        elif item['kind'] == 'media':
+            self.box(x, y, item['w'], h, r, c['chip'])
+            cx = x + 5
+            if item['circle']:
+                d = h - 8
+                self.box(cx, y + 4, d, d, d / 2, c['soft'])
+                self.icon('pause', cx + (d - (m['icon'] - 5)) / 2, y + 4 + (d - (m['icon'] - 5)) / 2, m['icon'] - 5, p['accent'])
+                cx += d + 7
+            if item['label']:
+                self.text(cx, y, item['label'], m['font'], tone(p['muted']), Pango.Weight.MEDIUM, box_h=h, max_w=210)
+        else:
+            radii = tuple(3 if (item['jl'] and i in (0, 3)) or (item['jr'] and i in (1, 2)) else r for i in range(4))
+            self.box(x, y, item['w'], h, r, c['chip'], radii)
+            cx = x + (9 if not item['caption'] else 10)
+            if item['icon']:
+                tint = p['text'] if item['key'] == 'custom/power' else p['accent']
+                self.icon(item['icon'], cx, y + (h - m['icon']) / 2, m['icon'], tint)
+                cx += m['icon'] + 6
+            if item['caption']:
+                weight = Pango.Weight.SEMIBOLD if item['key'] in ('custom/clock-center', 'custom/language') else Pango.Weight.MEDIUM
+                tint = p['muted'] if item['key'] == 'custom/language' else p['text']
+                self.text(cx, y, item['caption'], m['font'], tone(tint), weight, box_h=h)
+
+    def draw_bar(self, width, top=True):
+        m = self.m
+        w, y = SCREEN[0], 0 if top else SCREEN[1] - m['window']
+        strip_y = y + m['my']
+        self.chrome(m['mx'], strip_y, w - m['mx'] * 2, m['strip'], m['bar_r'], self.c['bar_top'], self.c['bar_bottom'])
+        chip_y = strip_y + m['pad']
+        groups = self.prefs.get('groups', {})
+        for side in ('left', 'center', 'right'):
+            items = self.bar_items(list(groups.get(side, [])))
+            total = sum(i['w'] for i in items) + 4 * max(0, len(items) - 1)
+            x = {'left': m['mx'] + m['pad'], 'center': (w - total) / 2, 'right': w - m['mx'] - m['pad'] - total}[side]
+            for item in items:
+                self.draw_item(item, x, chip_y)
+                x += item['w'] + 4
+
+    # ---- desktop cards ----
+    def card(self, x, y, w, h):
+        self.chrome(x, y, w, h, self.m['card_r'], self.c['card_top'], self.c['card_bottom'])
+
+    def header(self, x, y, w, glyph, title, trailing):
+        p = self.p
+        self.icon(glyph, x, y + 4, 16, p['accent'])
+        self.text(x + 24, y, title, 13, tone(p['text']), Pango.Weight.BOLD, box_h=24)
+        self.text(x + w, y, trailing, 11, tone(p['muted']), align='right', box_h=24)
+
+    def player_card(self, x, y, w):
+        m, p, c, words = self.m, self.p, self.c, WORDS[self.lang]
+        h, pad = 192, 16
+        self.card(x, y, w, h)
+        self.header(x + pad, y + pad, w - pad * 2, 'music', words['now'], 'Mozilla Firefox')
+        ay = y + pad + 36
+        self.box(x + pad, ay, 96, 96, m['tile_r'], c['tile'])
+        self.icon('music', x + pad + 31, ay + 31, 34, p['accent'])
+        tx = x + pad + 110
+        self.text(tx, ay + 6, 'Track title', 16, tone(p['text']), Pango.Weight.BOLD)
+        self.text(tx, ay + 30, 'Artist name', 12, tone(p['muted']))
+        bx = tx
+        for glyph, d in (('prev', 32), ('play', 40), ('next', 32)):
+            by = ay + 52 + (40 - d) / 2
+            lit = glyph == 'play'
+            self.box(bx, by, d, d, d / 2, tone(p['accent']) if lit else c['chip'])
+            self.icon('pause' if lit else glyph, bx + d / 2 - (9 if lit else 8), by + d / 2 - (9 if lit else 8), 18 if lit else 16,
+                      p['on_accent'] if lit else p['text'])
+            bx += d + 10
+        py = y + h - pad - 16
+        self.text(x + pad, py, '1:12', 11, tone(p['muted']), box_h=16)
+        track_x, track_w = x + pad + 36, w - pad * 2 - 72
+        self.box(track_x, py + 5, track_w, 6, 3, c['tile'])
+        self.box(track_x, py + 5, track_w * 0.4, 6, 3, tone(p['accent']))
+        self.text(x + w - pad, py, '3:42', 11, tone(p['muted']), align='right', box_h=16)
+        return h
+
+    def metrics_card(self, x, y, w):
+        m, p, c, words = self.m, self.p, self.c, WORDS[self.lang]
+        pad, tile_w, tile_h = 16, (w - 32 - 10) / 2, 112
+        h = pad * 2 + 24 + 12 + tile_h * 2 + 10
+        self.card(x, y, w, h)
+        self.header(x + pad, y + pad, w - pad * 2, 'monitor', words['system'], words['up'])
+        series = {'cpu': (.3, .35, .3, .4, .55, .4, .35, .5, .42), 'mem': (.47,) * 9,
+                  'net': (.1, .2, .1, .7, .15, .1, .3, .1, .2), 'disk': (.2, .3, .25, .5, .4, .6, .35, .45, .5)}
+        tiles = (('cpu', 'cpu', 'CPU', '42%', '38°C'), ('mem', 'memory', 'MEM', '47%', '7.3 GB'),
+                 ('net', 'net', 'NET', '28 KB/s', '↓ 23K · ↑ 4.7K'), ('disk', 'disk', 'DISK', '302 KB/s', 'R 0 · W 479K'))
+        for n, (key, glyph, name, value, sub) in enumerate(tiles):
+            tx = x + pad + (n % 2) * (tile_w + 10)
+            ty = y + pad + 36 + (n // 2) * (tile_h + 10)
+            self.box(tx, ty, tile_w, tile_h, m['tile_r'], c['tile'])
+            self.icon(glyph, tx + 12, ty + 12, 14, p['accent'])
+            self.text(tx + 32, ty + 12, name, 11, tone(p['muted']), Pango.Weight.BOLD, box_h=14)
+            self.text(tx + 12, ty + 30, value, 20, tone(p['text']), Pango.Weight.BOLD, max_w=tile_w - 24)
+            self.text(tx + 12, ty + 58, sub, 11, tone(p['muted']), max_w=tile_w - 24)
+            self.spark(tx + 10, ty + tile_h - 36, tile_w - 20, 28, series[key])
+        return h
+
+    def spark(self, x, y, w, h, values):
+        ctx, accent = self.ctx, rgb(self.p['accent'])
+        points = [(x + i * w / (len(values) - 1), y + h - 2 - v * (h - 5)) for i, v in enumerate(values)]
+        ctx.new_path()
+        ctx.move_to(*points[0])
+        for (x0, y0), (x1, y1) in zip(points, points[1:]):
+            ctx.curve_to((x0 + x1) / 2, y0, (x0 + x1) / 2, y1, x1, y1)
+        ctx.set_source_rgba(*accent, 0.95)
+        ctx.set_line_width(1.8)
+        ctx.stroke()
+
+    def draw_desktop(self):
+        m, w = self.m, self.m['desk']
+        top = self.prefs.get('position', 'top') != 'bottom'
+        self.draw_bar(SCREEN[0], top)
+        x = SCREEN[0] - 16 - w
+        bottom = SCREEN[1] - 16 - (0 if top else m['window'])
+        if self.prefs.get('desktop_metrics', True):
+            h = 16 * 2 + 24 + 12 + 112 * 2 + 10
+            self.metrics_card(x, bottom - h, w)
+            bottom -= h + 12
+        if self.prefs.get('show_desktop_player', True):
+            self.player_card(x, bottom - 192, w)
+
+
+def desktop_crop(prefs):
+    """Screen rectangle holding the desktop cards (plus a margin) in screen coordinates."""
+    m = metrics(prefs)
+    heights = []
+    if prefs.get('show_desktop_player', True):
+        heights.append(192)
+    if prefs.get('desktop_metrics', True):
+        heights.append(16 * 2 + 24 + 12 + 112 * 2 + 10)
+    total = sum(heights) + 12 * max(0, len(heights) - 1) or 240
+    bottom = SCREEN[1] - 16 - (0 if prefs.get('position', 'top') != 'bottom' else m['window'])
+    x = SCREEN[0] - m['desk'] - 16 - 24
+    y = max(0, bottom - total - 24)
+    return x, y, SCREEN[0] - x, min(SCREEN[1], bottom + 16) - y
+
+
+class PreviewCanvas(Gtk.DrawingArea):
+    """kind 'bar' crops the screen to the bar strip; 'desktop' crops to the widget cards."""
+
+    def __init__(self, kind, get_prefs):
+        super().__init__()
+        self.kind, self.get_prefs = kind, get_prefs
+        self.connect('draw', self.on_draw)
+        self.set_size_request(-1, 86 if kind == 'bar' else 450)
+
+    def on_draw(self, widget, ctx):
+        width, height = widget.get_allocated_width(), widget.get_allocated_height()
+        prefs = self.get_prefs()
+        top = prefs.get('position', 'top') != 'bottom'
+        if self.kind == 'bar':
+            scale = width / SCREEN[0]
+            window = metrics(prefs)['window']
+            self.set_size_request(-1, int((window + 26) * scale))
+            crop = (window + 26)
+            ctx.save()
+            ctx.rectangle(0, 0, width, height)
+            ctx.clip()
+            ctx.scale(scale, scale)
+            painter = Painter(ctx, prefs, scale)
+            offset = 0 if top else SCREEN[1] - crop
+            ctx.translate(0, -offset)
+            painter.wallpaper(SCREEN[0], SCREEN[1])
+            painter.draw_bar(SCREEN[0], top)
+            ctx.restore()
+        else:
+            cx, cy, cw, ch = desktop_crop(prefs)
+            scale = min(width / cw, height / ch)
+            ctx.save()
+            ctx.translate((width - cw * scale) / 2, (height - ch * scale) / 2)
+            ctx.scale(scale, scale)
+            ctx.translate(-cx, -cy)
+            ctx.rectangle(cx, cy, cw, ch)
+            ctx.clip()
+            painter = Painter(ctx, prefs, scale)
+            painter.wallpaper(*SCREEN)
+            painter.draw_desktop()
+            ctx.restore()
+        return False

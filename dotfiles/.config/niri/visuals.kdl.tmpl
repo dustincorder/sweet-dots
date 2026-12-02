@@ -25,11 +25,28 @@ window-rule {
 }
 window-rule {
     match app-id=r#"^satty$"#
-    open-floating true
+    open-fullscreen true
 }
 window-rule {
     match app-id=r#"^firefox$"# title=r#"^Picture-in-Picture$"#
     open-floating true
+}
+layer-rule {
+    match namespace="^(sweet-dots-controls|sweet-dots-media|sweet-dots-notifications)$"
+    geometry-corner-radius 18
+    background-effect { blur true; xray false; }
+    shadow { on; softness 28; spread 1; offset x=0 y=6; color "#0000008c"; }
+}
+layer-rule {
+    match namespace="^sweet-dots-toast$"
+    geometry-corner-radius 14
+    background-effect { blur true; xray false; }
+    shadow { on; softness 22; spread 1; offset x=0 y=4; color "#00000078"; }
+}
+layer-rule {
+    match namespace="^(rofi|launcher)$"
+    geometry-corner-radius 20
+    background-effect { blur true; xray false; }
 }
 animations {
     workspace-switch { spring damping-ratio=0.92 stiffness=620 epsilon=0.0001; }

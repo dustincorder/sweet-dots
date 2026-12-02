@@ -2,24 +2,27 @@
 """GTK settings editor; all writes go through the settings renderer."""
 import copy
 import re
-import time
-from pathlib import Path
 
-from desktop_ui import Gtk, Gdk, GLib, async_call, box, button, label, style
+from desktop_ui import Gtk, Gdk, GLib, async_call, box, button, icon, icon_button, label, style, tab_label
 import settings
+from settings_preview import PreviewCanvas
 
 
 def run():
     prefs = copy.deepcopy(settings.read_settings())
     root = Gtk.Window()
-    root.set_default_size(960, 700)
+    display = Gdk.Display.get_default()
+    monitor = display.get_primary_monitor() or display.get_monitor(0)
+    geometry = monitor.get_geometry() if monitor else None
+    root.set_default_size(min(960, geometry.width - 60) if geometry else 960,
+                          min(700, geometry.height - 90) if geometry else 640)
     root.set_decorated(False)
     root.get_style_context().add_class('sweet-dots')
     root.connect('destroy', Gtk.main_quit)
     root.connect('key-press-event', lambda widget, event: widget.destroy() if event.keyval == Gdk.KEY_Escape else False)
     style()
     content = box()
-    content.set_border_width(24)
+    content.set_border_width(18)
     root.add(content)
     status = label('', 'muted')
     labels = []
@@ -34,21 +37,26 @@ def run():
 
     head = box(False, 10)
     head.pack_start(translated('name', 'heading'), True, True, 0)
-    head.pack_end(button('×', root.destroy), False, False, 0)
+    head.pack_end(icon_button('close', root.destroy), False, False, 0)
     content.pack_start(head, False, False, 0)
-    # Preview: a mini screen frame with the live bar strip inside it.
-    preview = box(css='pv-screen')
-    preview.set_size_request(-1, 108)
-    content.pack_start(preview, False, False, 0)
+    bar_preview = PreviewCanvas('bar', lambda: prefs)
+    desktop_preview = PreviewCanvas('desktop', lambda: prefs)
+    content.pack_start(bar_preview, False, False, 0)
     notebook = Gtk.Notebook()
     content.pack_start(notebook, True, True, 0)
     pages = {}
-    for key in ('general', 'dock', 'shortcuts'):
+    page_icons = {'general': 'sliders', 'appearance': 'sparkle', 'display': 'monitor',
+                  'dock': 'layout', 'shortcuts': 'terminal'}
+    for key in ('general', 'appearance', 'display', 'dock', 'shortcuts'):
         page = box()
-        page.set_border_width(12)
+        page.set_border_width(10)
         tab = translated(key)
         tab.set_line_wrap(False)
-        notebook.append_page(page, tab)
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroller.set_min_content_height(120)
+        scroller.add(page)
+        notebook.append_page(scroller, tab_label(page_icons[key], tab))
         pages[key] = page
 
     def widget_name(key):
@@ -59,74 +67,9 @@ def run():
             return prefs['shortcuts'][int(match[1]) - 1]['label']
         return key
 
-    # Preview screen shows a slice of the current wallpaper behind the bar.
-    preview_paint = Gtk.CssProvider()
-    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), preview_paint,
-                                             Gtk.STYLE_PROVIDER_PRIORITY_USER)
-    def paint_preview():
-        try:
-            target = (Path.home() / '.local/share/niri/wallpapers/current.jpg').resolve()
-            uri = target.as_uri() if target.is_file() else None
-        except OSError:
-            uri = None
-        if uri:
-            css = (".sweet-dots .pv-screen { background-image: url('%s'); "
-                   "background-size: cover; background-position: center; }" % uri)
-        else:
-            css = ".sweet-dots .pv-screen { background-image: none; }"
-        preview_paint.load_from_data(css.encode())
-
     def refresh_preview():
-        for child in preview.get_children():
-            preview.remove(child)
-        paint_preview()
-        size_cls = {'small': 'pv-xs', 'medium': '', 'large': 'pv-lg'}[prefs.get('widget_size', 'medium')]
-        def chip(caption, css='pv-chip', tooltip=None):
-            item = label(caption)
-            for cls in (css, size_cls):
-                if cls:
-                    item.get_style_context().add_class(cls)
-            if tooltip:
-                item.set_tooltip_text(tooltip)
-            return item
-        def group(side):
-            widgets_box = box(False, 6)
-            for key in prefs['groups'][side]:
-                if key == 'niri/workspaces':
-                    widget = box(False, 4, 'pv-chip')
-                    for n in range(1, prefs['workspaces'] + 1):
-                        widget.pack_start(chip(str(n), 'pv-chip-active' if n == 1 else 'pv-empty'), False, False, 0)
-                elif key == 'custom/clock-center':
-                    widget = chip(time.strftime('%H:%M'), tooltip=widget_name(key))
-                elif key == 'custom/language':
-                    widget = chip(prefs['language'].upper(), tooltip=widget_name(key))
-                elif key == 'custom/recording':
-                    widget = chip('● REC', 'pv-chip-rec', widget_name(key))
-                elif key == 'network':
-                    widget = chip('󰈀', tooltip=widget_name(key))
-                elif key == 'custom/bluetooth':
-                    widget = chip('󰂯', tooltip=widget_name(key))
-                elif key == 'pulseaudio':
-                    widget = chip('󰕾 75%', tooltip=widget_name(key))
-                elif key == 'tray':
-                    widget = chip('󰥡', tooltip=widget_name(key))
-                elif key == 'custom/power':
-                    widget = chip('⏻', tooltip=widget_name(key))
-                else:
-                    widget = chip(widget_name(key), tooltip=widget_name(key))
-                widgets_box.pack_start(widget, False, False, 0)
-            return widgets_box
-        bar = box(False, 8, 'pv-bar')
-        bar.set_hexpand(True)
-        bar.set_size_request(-1, {'small': 24, 'medium': 30, 'large': 36}.get(prefs['panel_size'], 30))
-        bar.pack_start(group('left'), False, False, 0)
-        bar.set_center_widget(group('center'))
-        bar.pack_end(group('right'), False, False, 0)
-        if prefs['position'] == 'top':
-            preview.pack_start(bar, False, False, 0)
-        else:
-            preview.pack_end(bar, False, False, 0)
-        preview.show_all()
+        bar_preview.queue_draw()
+        desktop_preview.queue_draw()
 
     # Keep the preview clock honest while the dialog stays open.
     GLib.timeout_add_seconds(30, lambda: (refresh_preview(), True)[1])
@@ -134,7 +77,7 @@ def run():
     general = box(css='card')
     pages['general'].pack_start(general, False, False, 0)
 
-    def combo_row(key, choices):
+    def combo_row(key, choices, container=None):
         row = box(False)
         row.pack_start(translated(key), True, True, 0)
         combo = Gtk.ComboBoxText()
@@ -158,12 +101,13 @@ def run():
                     item.handler_unblock_by_func(combo_callbacks[item])
                 refresh_widgets()
                 refresh_shortcuts()
+                fill_display()
             refresh_preview()
         combo_callbacks[combo] = changed
         combo.connect('changed', changed)
         combos.append((combo, choices))
         row.pack_end(combo, False, False, 0)
-        general.pack_start(row, False, False, 0)
+        (container or general).pack_start(row, False, False, 0)
 
     combos, combo_callbacks = [], {}
     combo_row('language', ('ru', 'en'))
@@ -174,10 +118,94 @@ def run():
     date_row = box(False)
     date_row.pack_start(translated('clock_date'), True, True, 0)
     date_switch = Gtk.Switch(active=prefs['clock_date'])
-    date_switch.connect('notify::active', lambda widget, *_: prefs.update(clock_date=widget.get_active()))
+    date_switch.connect('notify::active', lambda widget, *_: (prefs.update(clock_date=widget.get_active()), refresh_preview()))
     date_row.pack_end(date_switch, False, False, 0)
     general.pack_start(date_row, False, False, 0)
     pages['general'].pack_start(translated('hint', 'muted'), False, False, 0)
+
+    appearance_row = box(False, 14)
+    pages['appearance'].pack_start(appearance_row, False, False, 0)
+    desktop_preview.set_size_request(400, 450)
+    desktop_preview.set_valign(Gtk.Align.START)
+    appearance_row.pack_start(desktop_preview, False, False, 0)
+    appearance = box(css='card')
+    appearance_row.pack_start(appearance, True, True, 0)
+
+    def switch_row(key):
+        row = box(False)
+        row.pack_start(translated(key), True, True, 0)
+        switch = Gtk.Switch(active=bool(prefs[key]))
+        switch.connect('notify::active', lambda widget, *_: (prefs.update({key: widget.get_active()}), refresh_preview()))
+        row.pack_end(switch, False, False, 0)
+        appearance.pack_start(row, False, False, 0)
+
+    combo_row('corner_style', ('sharp', 'soft', 'round'), appearance)
+    combo_row('widget_width', ('compact', 'normal', 'wide'), appearance)
+    switch_row('animations')
+    switch_row('show_desktop_player')
+    switch_row('desktop_metrics')
+    toast_row = box(False)
+    toast_row.pack_start(translated('toast_seconds'), True, True, 0)
+    toast_spin = Gtk.SpinButton.new_with_range(2, 20, 1)
+    toast_spin.set_value(prefs['toast_seconds'])
+    toast_spin.connect('value-changed', lambda widget: prefs.update(toast_seconds=int(widget.get_value())))
+    toast_row.pack_end(toast_spin, False, False, 0)
+    appearance.pack_start(toast_row, False, False, 0)
+
+    display_card = box(css='card')
+    pages['display'].pack_start(display_card, False, False, 0)
+    monitors = settings.outputs()
+    display_widgets = {}
+    guard = {'busy': False}
+
+    def mode_label(mode):
+        size, _, rate = mode.partition('@')
+        return f"{size.replace('x', '×')} · {float(rate):g} Hz" if rate else size.replace('x', '×')
+
+    def fill_display():
+        guard['busy'] = True
+        names = list(monitors)
+        chosen = prefs['display_output'] if prefs['display_output'] in monitors else (names[0] if names else '')
+        out, mode, scale = (display_widgets[key] for key in ('output', 'mode', 'scale'))
+        out.remove_all()
+        for name in names:
+            out.append(name, f"{monitors[name]['label']} ({name})")
+        out.set_active_id(chosen or None)
+        mode.remove_all()
+        mode.append('auto', text('auto'))
+        for item in monitors.get(chosen, {}).get('modes', []):
+            mode.append(item, mode_label(item))
+        mode.set_active_id(prefs['display_mode'] if mode.get_model() and any(row[1] == prefs['display_mode'] for row in mode.get_model()) else 'auto')
+        scale.remove_all()
+        for value in settings.DISPLAY_SCALES:
+            scale.append(value, text('auto') if value == 'auto' else f'{round(float(value) * 100)}%')
+        scale.set_active_id(prefs['display_scale'])
+        for widget in (out, mode, scale):
+            widget.set_sensitive(bool(names))
+        guard['busy'] = False
+
+    def display_row(key, caption):
+        row = box(False)
+        row.pack_start(translated(caption), True, True, 0)
+        combo = Gtk.ComboBoxText()
+        display_widgets[key] = combo
+        row.pack_end(combo, False, False, 0)
+        display_card.pack_start(row, False, False, 0)
+        return combo
+
+    def display_changed(*_):
+        if guard['busy']:
+            return
+        prefs['display_output'] = display_widgets['output'].get_active_id() or ''
+        prefs['display_mode'] = display_widgets['mode'].get_active_id() or 'auto'
+        prefs['display_scale'] = display_widgets['scale'].get_active_id() or 'auto'
+
+    display_row('output', 'display_output').connect('changed', lambda *_: (
+        None if guard['busy'] else (prefs.update(display_output=display_widgets['output'].get_active_id() or '', display_mode='auto'), fill_display())))
+    display_row('mode', 'display_mode').connect('changed', display_changed)
+    display_row('scale', 'display_scale').connect('changed', display_changed)
+    fill_display()
+    pages['display'].pack_start(translated('display_hint' if monitors else 'no_outputs', 'muted'), False, False, 0)
 
     dock = pages['dock']
     controls = box(False)
@@ -232,6 +260,7 @@ def run():
         lists[side] = view
         scroll = Gtk.ScrolledWindow()
         scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.set_min_content_height(160)
         scroll.add(view)
         column.pack_start(scroll, True, True, 0)
         actions = box(False, 4)
@@ -249,13 +278,14 @@ def run():
             refresh_widgets()
             if delta:
                 lists[side].select_row(lists[side].get_row_at_index(target))
-        for caption, delta in (('↑', -1), ('↓', 1), ('−', 0)):
-            action = button(caption, lambda delta=delta, move=move: move(delta))
-            action.set_tooltip_text(text('remove' if delta == 0 else 'up' if delta < 0 else 'down'))
+        for glyph, delta in (('arrow-up', -1), ('arrow-down', 1), ('trash', 0)):
+            action = icon_button(glyph, lambda delta=delta, move=move: move(delta),
+                                 text('remove' if delta == 0 else 'up' if delta < 0 else 'down'))
             actions.pack_start(action, True, True, 0)
 
     shortcut_view = Gtk.ListBox()
     scroll = Gtk.ScrolledWindow()
+    scroll.set_min_content_height(200)
     scroll.add(shortcut_view)
     pages['shortcuts'].pack_start(scroll, True, True, 0)
 
@@ -357,6 +387,10 @@ def run():
     refresh_widgets()
     refresh_shortcuts()
     root.show_all()
+    refresh_preview()
+    # One preview at a time: the desktop preview already contains the bar.
+    notebook.connect('switch-page', lambda widget, page, number: bar_preview.set_visible(number != 1))
+    bar_preview.set_visible(notebook.get_current_page() != 1)
     Gtk.main()
 
 

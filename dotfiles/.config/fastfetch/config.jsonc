@@ -7,17 +7,17 @@
   "modules": [
     { "type": "title", "format": "{user-name}@{host-name}" },
     { "type": "separator", "string": "────────────────────" },
-    { "type": "os", "key": "󰣇 @FF_SYSTEM@", "keyColor": "cyan" },
-    { "type": "kernel", "key": "󰌢 @FF_KERNEL@", "keyColor": "cyan" },
-    { "type": "uptime", "key": "󰥔 @FF_UPTIME@", "keyColor": "cyan" },
-    { "type": "packages", "key": "󰏖 @FF_PACKAGES@", "keyColor": "cyan" },
-    { "type": "de", "key": "󰇄 @FF_SESSION@", "keyColor": "cyan" },
-    { "type": "terminal", "key": "󰆍 @FF_TERMINAL@", "keyColor": "cyan" },
-    { "type": "shell", "key": "󰞷 @FF_SHELL@", "keyColor": "cyan" },
-    { "type": "cpu", "key": "󰍛 @FF_CPU@", "keyColor": "cyan" },
-    { "type": "gpu", "key": "󰢮 @FF_GPU@", "keyColor": "cyan" },
-    { "type": "memory", "key": "󰘚 @FF_MEMORY@", "keyColor": "cyan" },
-    { "type": "disk", "key": "󰋊 @FF_DISK@", "keyColor": "cyan" },
+    { "type": "os", "key": "󰣇 @FF_SYSTEM@", "keyColor": "@FF_KEY_COLOR@" },
+    { "type": "kernel", "key": "󰌢 @FF_KERNEL@", "keyColor": "@FF_KEY_COLOR@" },
+    { "type": "uptime", "key": "󰥔 @FF_UPTIME@", "keyColor": "@FF_KEY_COLOR@" },
+    { "type": "packages", "key": "󰏖 @FF_PACKAGES@", "keyColor": "@FF_KEY_COLOR@" },
+    { "type": "de", "key": "󰇄 @FF_SESSION@", "keyColor": "@FF_KEY_COLOR@" },
+    { "type": "terminal", "key": "󰆍 @FF_TERMINAL@", "keyColor": "@FF_KEY_COLOR@" },
+    { "type": "shell", "key": "󰞷 @FF_SHELL@", "keyColor": "@FF_KEY_COLOR@" },
+    { "type": "cpu", "key": "󰍛 @FF_CPU@", "keyColor": "@FF_KEY_COLOR@" },
+    { "type": "gpu", "key": "󰢮 @FF_GPU@", "keyColor": "@FF_KEY_COLOR@" },
+    { "type": "memory", "key": "󰘚 @FF_MEMORY@", "keyColor": "@FF_KEY_COLOR@" },
+    { "type": "disk", "key": "󰋊 @FF_DISK@", "keyColor": "@FF_KEY_COLOR@" },
     { "type": "colors", "paddingLeft": 2 }
   ]
 }

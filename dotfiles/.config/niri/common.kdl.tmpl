@@ -1,7 +1,11 @@
 include "visuals.kdl"
 include "bindings.kdl"
 
-spawn-at-startup "dbus-update-activation-environment" "--systemd" "GTK_THEME" "GTK_APPLICATION_PREFER_DARK_THEME" "GSETTINGS_BACKEND"
+spawn-at-startup "dbus-update-activation-environment" "--systemd" "WAYLAND_DISPLAY" "XDG_CURRENT_DESKTOP" "DISPLAY" "GTK_THEME" "GTK_APPLICATION_PREFER_DARK_THEME" "GSETTINGS_BACKEND"
+spawn-at-startup "systemctl" "--user" "import-environment" "WAYLAND_DISPLAY" "XDG_CURRENT_DESKTOP" "DISPLAY"
+// Local X11 clients (e.g. Xwayland clipboard paste) need an
+// explicit allow-list entry; no-ops with exit 0 when Xwayland is absent.
+spawn-sh-at-startup "xhost +SI:localuser:$USER 2>/dev/null; xhost +SI:localuser:root 2>/dev/null || true"
 
 environment {
     XCURSOR_THEME "Adwaita"
@@ -28,6 +32,8 @@ input {
 
 @WORKSPACE_DECLARATIONS@
 
+@OUTPUT_BLOCKS@
+
 blur {
     passes 3
     offset 4.0
@@ -37,7 +43,8 @@ blur {
 
 spawn-at-startup "awww-daemon"
 spawn-sh-at-startup "sleep 1; python3 @HOME@/.config/niri/scripts/wallpaper.py --apply-current"
-spawn-at-startup "python3" "@HOME@/.config/niri/scripts/panel.py"
-spawn-at-startup "python3" "@HOME@/.config/niri/scripts/desktop-widgets.py"
-spawn-at-startup "swaync" "-c" "@HOME@/.config/niri/swaync/config.json" "-s" "@HOME@/.config/niri/swaync/style.css"
-spawn-at-startup "wl-paste" "--watch" "cliphist" "store"
+spawn-at-startup "@HOME@/.config/niri/scripts/shell-start.sh"
+// Clipboard starts empty every login: wipe disk leftovers and previews,
+// then keep the last 50 entries in RAM ($XDG_RUNTIME_DIR dies with logout).
+spawn-sh-at-startup "rm -rf @HOME@/.cache/sweet-dots/clipboard-previews; cliphist -db-path \"${XDG_RUNTIME_DIR:-/run/user/1000}/cliphist/db\" wipe 2>/dev/null || true"
+spawn-sh-at-startup "wl-paste --watch cliphist -db-path \"${XDG_RUNTIME_DIR:-/run/user/1000}/cliphist/db\" -max-items 50 store"

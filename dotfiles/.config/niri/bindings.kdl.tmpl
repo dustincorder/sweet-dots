@@ -30,7 +30,9 @@ binds {
     Mod+Shift+K { move-window-up; }
     Mod+Shift+J { move-window-down; }
 
-    Mod+R { switch-preset-column-width; }
+    Mod+R { spawn "@HOME@/.config/niri/scripts/record-toggle.sh" "audio" "region"; }
+    Mod+Ctrl+R { switch-preset-column-width; }
+    Mod+Shift+R { spawn "@HOME@/.config/niri/scripts/capture-tools.sh"; }
     Mod+BracketLeft { consume-or-expel-window-left; }
     Mod+BracketRight { consume-or-expel-window-right; }
     Mod+Comma { consume-window-into-column; }

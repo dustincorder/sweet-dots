@@ -15,7 +15,26 @@ the settings GUI. Read this file first; do not re-explore the tree.
   `common.kdl`, adds polkit agent + hypridle + `Mod+L` lock.
 - `dotfiles/.config/niri/common.kdl.tmpl` — env, input (us,ru layouts),
   `@WORKSPACE_*@` slots, blur, autostart (awww, wallpaper apply,
-  waybar, swaync, cliphist watcher).
+  `shell-start.sh`, cliphist RAM watcher with login wipe).
+- `dotfiles/.config/quickshell/sweet-dots/` — modular Quickshell desktop:
+  `Theme.qml` + `ChromeBox.qml` (skin tokens: corner style, animation timings, concentric bar
+  geometry, bevel/gradient chrome ready for classic OS styling), `Icon.qml` (own stroke icons,
+  tinted per palette), `BarChip.qml` + `BarGroup.qml` (every bar module is the same chip; cpu+mem
+  and network+bluetooth+audio join into segmented capsules), `CardHeader.qml`, `PlayerCard.qml`,
+  `DesktopWidgets.qml`, `ControlCenter.qml` (+ `LevelSlider`/`RoundBtn`/`TileToggle`),
+  `NotificationCard.qml`, `PopupPanel.qml` (animated overlay: `exclusionMode: Ignore`, so popups
+  never push windows or double-offset below the bar) and `shell.qml` (Niri IPC + calendar/notifications).
+  Icons are one source of truth: `dotfiles/.local/share/sweet-dots/icons.json` (SVG bodies,
+  `currentColor`, single quotes), used by QML (`Theme.iconUri`) and GTK (`desktop_ui.icon`).
+  Never use Nerd Font/Material glyphs for UI chrome. `settings_preview.py` redraws the bar and
+  desktop widgets in Cairo with Theme.qml's geometry: change both together.
+  Reads existing settings/theme JSON; `shell-data.py` streams hardware metrics.
+  `shell-start.sh` falls back to Waybar/SwayNC/GTK widgets if `qs` is missing
+  or exits. Never start both notification servers simultaneously.
+  Settings (GUI tabs General / Appearance / Display / Dock / Shortcuts) add `animations`,
+  `corner_style`, `widget_width`, `toast_seconds`, `desktop_metrics`, and `display_output`/
+  `display_mode`/`display_scale`; the latter render an `output` block into `common.kdl`
+  (`@OUTPUT_BLOCKS@`, empty when everything is Auto) and apply through `load-config-file`.
 - `dotfiles/.config/niri/bindings.kdl.tmpl` — all keybindings,
   `@WORKSPACE_BINDS@` + `@CUSTOM_BINDS@` slots.
 - `dotfiles/.config/niri/visuals*.kdl.tmpl` — layout, focus ring,
@@ -30,26 +49,37 @@ the settings GUI. Read this file first; do not re-explore the tree.
   `docs/TEMPLATING.md`. Never hand-edit its outputs; change the template
   or `settings.py`, then re-render.
 - `dotfiles/.config/niri/scripts/` — `wallpaper.py` (rofi picker + matugen
-  + fastfetch portrait + reload), `i18n.py` + `clock.py` + `media-status.py`
-  (waybar JSON providers), `capture.sh` (slurp region or full grim → satty annotate),
-  `record-toggle.sh` (wf-recorder toggle), `clipboard-menu.sh`
+  + fastfetch portrait + reload; `--reapply-current` reloads the live panel,
+  unlike startup `--apply-current`), `i18n.py` + `clock.py` + `media-status.py`
+  (waybar JSON providers), `capture.sh` (grim fullscreen freeze into satty
+  in-place annotate), `record-toggle.sh` (gpu-screen-recorder 60 FPS
+  toggle), `clipboard-menu.sh`
   (cliphist + rofi), `toggle-notifications.sh` (swaync panel),
   `prepare-wallpapers.sh` / `prepare-fastfetch-logo.py` (optional local
   pack builders: wallpapers need user-supplied sources; portraits use bundled
   sprites by default — never commit generated outputs).
 - `dotfiles/.config/niri/scripts/{desktop_ui,settings_gui,applets}.py.tmpl` —
   shared GTK3 styling, settings editor and the unified control-center
-  overlay (volume + brightness sliders, audio output selector, Bluetooth
-  toggle with device expander + timed scan, mic mute; opened from any
-  Bluetooth/volume panel button, closes on outside click).
-  `player_common.py.tmpl` — shared media card (square cover art, smooth
-  title ticker, timeline with seek); used by `desktop-widgets.py.tmpl`
-  (always-visible bottom-layer player + CPU/MEM/NET/DISK grid) and
-  `media-overlay.py.tmpl` (panel player popup).
+  overlay (volume + brightness sliders with live percentage and mute,
+  audio output selector, Bluetooth toggle with device expander + timed scan,
+  mic mute; grouped into cards; opened from any Bluetooth/volume panel button;
+  closes via Niri focus stream + click-catcher + Escape).
+  `player_common.py.tmpl` — shared media card (center-cropped high-resolution
+  cover art, smooth title ticker, interpolated seekable timeline when MPRIS
+  supplies a duration, pulsing live indicator otherwise, round accent
+  controls); used by `media-overlay.py.tmpl` (panel player popup) and,
+  when `show_desktop_player` is on, by `desktop-widgets.py.tmpl` (bottom-layer
+  player + CPU/MEM/NET/DISK grid; disk counts whole drives only and smooths rates).
+  Overlay and desktop cards are glass: surface mixed with the wallpaper accent,
+  accent-tinted borders, 22px radius, blur via niri `layer-rule`s in `visuals*.kdl.tmpl`;
+  the bar tints itself with `primary` through `style.template.css.tmpl`. Icons everywhere
+  are Material Design Icons from Nerd Font (no emoji/Unicode symbols).
   `theme.json.tmpl` is Matugen's palette source; its output is
   `$HOME/.config/sweet-dots/theme.json`.
 - `dotfiles/.config/niri/scripts/panel.py.tmpl` — one supervised Waybar per user,
   bounded crash recovery and `$XDG_STATE_HOME/sweet-dots/waybar.log`.
+  Reaps stale Waybar/supervisor processes from dead TTY sessions (foreign
+  `WAYLAND_DISPLAY`/`NIRI_SOCKET`) before taking the runtime lock.
   Stops duplicate presentation applets in Niri only; autostart overrides under
   `dotfiles/.config/autostart/` exclude Niri without disabling other desktops.
 - `dotfiles/.config/niri/scripts/workspace-status.py.tmpl` — Niri IPC

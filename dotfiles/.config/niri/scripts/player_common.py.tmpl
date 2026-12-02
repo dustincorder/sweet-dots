@@ -102,18 +102,40 @@ def marquee_step(full, state, width=MARQUEE_WIDTH):
     return text, state
 
 
+def youtube_cover(url):
+    """High-res cover for YouTube/Music: Firefox MPRIS art is a 60px thumb."""
+    try:
+        parsed = urllib.parse.urlparse(url)
+        host, path = parsed.netloc.lower(), parsed.path
+        if 'youtu' not in host:
+            return None
+        video = (urllib.parse.parse_qs(parsed.query).get('v', [None]))[0]
+        if video is None:
+            parts = [segment for segment in path.split('/') if segment]
+            if len(parts) ==2 and parts[0] in ('shorts', 'live', 'embed'):
+                video = parts[1]
+            elif parsed.netloc.lower().endswith('youtu.be') and len(parts) ==1:
+                video = parts[0]
+        if not video:
+            return None
+        return f'https://i.ytimg.com/vi/{video}/maxresdefault.jpg'
+    except (TypeError, ValueError):
+        return None
+
+
 def fetch_metadata():
     fields = command_text(['playerctl', 'metadata', '--format',
-                           '{{artist}}\x1f{{title}}\x1f{{mpris:artUrl}}\x1f{{mpris:length}}\x1f{{status}}']).split('\x1f')
-    while len(fields) < 5:
+                '{{artist}}\x1f{{title}}\x1f{{mpris:artUrl}}\x1f{{mpris:length}}\x1f{{status}}\x1f{{xesam:url}}']).split('\x1f')
+    while len(fields) <6:
         fields.append('')
-    artist, title, art, length, status = fields
+    artist, title, art, length, status, url = fields
     try:
         length = int(length) / 1_000_000
     except (TypeError, ValueError):
-        length = 0
-    return {'artist': artist.strip(), 'title': title.strip(), 'art': art.strip(),
-            'length': length, 'status': status.strip()}
+        length =0
+    return {'artist': artist.strip(), 'title': title.strip(),
+                'art': youtube_cover(url) or art.strip(),
+                'length': length, 'status': status.strip()}
 
 
 def command_text(argv):
@@ -131,7 +153,7 @@ def fetch_position():
 
 
 def fetch_cover(url):
-    """Download cover bytes in a worker; pixbuf creation stays on the UI thread."""
+    """Download a usable cover in a worker; prefer full-resolution art."""
     if not url:
         return None
     cache = Path.home() / '.cache/sweet-dots/covers'
@@ -147,8 +169,22 @@ def fetch_cover(url):
         else:
             return None
     else:
-        with urllib.request.urlopen(url, timeout=5) as response:
-            data = response.read(5 * 1024 * 1024)
+        candidates = [url]
+        if url.endswith('/maxresdefault.jpg'):
+            candidates += [url.replace('/maxresdefault.jpg', '/sddefault.jpg'),
+                           url.replace('/maxresdefault.jpg', '/hqdefault.jpg')]
+        data = None
+        for candidate in candidates:
+            try:
+                with urllib.request.urlopen(candidate, timeout=5) as response:
+                    data = response.read(5 * 1024 * 1024)
+                loader = GdkPixbuf.PixbufLoader()
+                loader.write(data)
+                loader.close()
+                if loader.get_pixbuf().get_width() >= 320:
+                    break
+            except (OSError, ValueError, GLib.Error):
+                data = None
     if not data:
         return None
     temporary = target.with_suffix('.img.tmp')
@@ -258,8 +294,11 @@ class PlayerCard:
             if pixbuf is not None:
                 ctx.save()
                 ctx.clip()
-                Gdk.cairo_set_source_pixbuf(ctx, pixbuf,
-                                (width - pixbuf.get_width()) /2, (height - pixbuf.get_height()) /2)
+                factor = max(width / pixbuf.get_width(), height / pixbuf.get_height())
+                ctx.translate((width - pixbuf.get_width() * factor) / 2,
+                              (height - pixbuf.get_height() * factor) / 2)
+                ctx.scale(factor, factor)
+                Gdk.cairo_set_source_pixbuf(ctx, pixbuf, 0, 0)
                 ctx.paint()
                 ctx.restore()
             else:
@@ -277,19 +316,21 @@ class PlayerCard:
         top.pack_start(cover, False, False, 0)
         meta = box(spacing=4)
         meta.set_hexpand(True)
+        meta.set_valign(Gtk.Align.CENTER)
         top.pack_start(meta, True, True, 0)
         self.title = Marquee()
         self.artist_label = self._trimmed('', 'muted', 18)
         self.artist_label.get_style_context().add_class('small')
         meta.pack_start(self.title, False, False, 0)
         meta.pack_start(self.artist_label, False, False, 0)
-        controls = box(False, 0)
-        controls.set_halign(Gtk.Align.CENTER)
+        controls = box(False,6)
+        controls.set_halign(Gtk.Align.START)
+        controls.get_style_context().add_class('player-controls')
         meta.pack_start(controls, False, False, 0)
-        controls.pack_start(self._control('󰒮', ['playerctl', 'previous']), False, False, 0)
-        self.pause_button = self._control('󰏤', ['playerctl', 'play-pause'])
+        controls.pack_start(self._control('󰒮', ['playerctl', 'previous'], 'player-step'), False, False, 0)
+        self.pause_button = self._control('󰏤', ['playerctl', 'play-pause'], 'player-play')
         controls.pack_start(self.pause_button, False, False, 0)
-        controls.pack_start(self._control('󰒭', ['playerctl', 'next']), False, False, 0)
+        controls.pack_start(self._control('󰒭', ['playerctl', 'next'], 'player-step'), False, False, 0)
         timeline = box(False, 8, 'tl')
         if self.has_timeline:
             card.pack_start(timeline, False, False, 0)
@@ -308,7 +349,7 @@ class PlayerCard:
         timeline.pack_start(self.stream_bar, True, True, 0)
         timeline.pack_start(self.total_label, False, False, 0)
         self.position_scale.connect('value-changed', self._position_changed)
-        self.position_scale.connect('button-press-event', lambda *_: self.seeking.update(active=True))
+        self.position_scale.connect('button-press-event', self._press)
         self.position_scale.connect('button-release-event', self._seek_done)
 
     @staticmethod
@@ -320,10 +361,10 @@ class PlayerCard:
         return widget
 
     @staticmethod
-    def _control(icon, argv):
+    def _control(icon, argv, css):
         slot = button(icon, lambda: subprocess.Popen(argv, stdout=subprocess.DEVNULL,
                                                       stderr=subprocess.DEVNULL), 'flat')
-        slot.get_style_context().add_class('huge')
+        slot.get_style_context().add_class(css)
         return slot
 
     @property
@@ -334,6 +375,36 @@ class PlayerCard:
         if self.seeking['active'] or self.seeking['push'] or self.state['length'] <= 0:
             return
         self.elapsed_label.set_text(fmt_clock(scale.get_value()))
+
+    def _press(self, scale, event):
+        self.seeking['active'] = True
+        if event is not None and getattr(event, 'button', 1) == 1:
+            self._warp(scale, event)
+        return False
+
+    def _warp(self, scale, event):
+        """Instant seek to the clicked point of the trough (warp-to-click)."""
+        if self.state['length'] <= 0:
+            return
+        rect = scale.get_range_rect()
+        if rect.width <= 0:
+            return
+        fraction = (event.x - rect.x) / rect.width
+        if scale.get_direction() == Gtk.TextDirection.RTL:
+            fraction = 1.0 - fraction
+        fraction = min(1.0, max(0.0, fraction))
+        adjustment = scale.get_adjustment()
+        value = adjustment.get_lower() + fraction * (adjustment.get_upper() - adjustment.get_lower())
+        self.seeking['push'] = True
+        try:
+            scale.set_value(value)
+        finally:
+            self.seeking['push'] = False
+        self.state['position'] = value
+        self.state['position_at'] = time.monotonic()
+        self.elapsed_label.set_text(fmt_clock(value))
+        subprocess.Popen(['playerctl', 'position', str(value)],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def _seek_done(self, scale, *_):
         if not self.seeking['active']:
@@ -353,13 +424,27 @@ class PlayerCard:
         if not self.seeking['active']:
             self.elapsed_label.set_text(fmt_clock(value))
 
-    def pulse(self):
-        if self.state['visible'] and self.state['length'] <= 0:
-            self.stream_bar.pulse()
-
     def tick(self):
-        """One-second upkeep: stream pulse (the title ticker runs itself)."""
-        self.pulse()
+        """Local stream clock (the title ticker runs itself).
+
+        Server positions arrive every few seconds; interpolate locally each
+        tick while playing so the slider glides instead of jumping.
+        """
+        if self.seeking['active'] or not self.state['visible']:
+            return True
+        if self.state.get('status') != 'Playing':
+            return True
+        if self.state['length'] <= 0:
+            base = self.state.get('position')
+            at = self.state.get('position_at')
+            elapsed = base + (time.monotonic() - at) if base is not None and at is not None else 0
+            self.elapsed_label.set_text(fmt_clock(elapsed))
+            self.stream_bar.pulse()
+            return True
+        base = self.state.get('position')
+        at = self.state.get('position_at')
+        if base is not None and at is not None:
+            self.set_position(base + (time.monotonic() - at))
         return True
 
     def refresh(self, metadata=True, position=True):
@@ -374,6 +459,14 @@ class PlayerCard:
             self.card.hide()
             return
         self.state['visible'] = True
+        self.state['status'] = result['status']
+        key = (result['artist'], result['title'])
+        if key != self.state.get('track_key'):
+            self.state['track_key'] = key
+            self.state['track_start'] = time.monotonic()
+            self.state['position'] = 0.0
+            self.state['position_at'] = time.monotonic()
+            self.elapsed_label.set_text('0:00')
         self.state['length'] = result['length']
         self.title.set_text(result['title'] or '—')
         self.title.set_tooltip_text(result['title'])
@@ -385,9 +478,13 @@ class PlayerCard:
             self.total_label.set_text(fmt_clock(result['length']))
         else:
             self.total_label.set_text('')
+            self.stream_bar.set_pulse_step(0.08)
+            self.stream_bar.set_tooltip_text('Playback duration unavailable from the player')
         if result['art'] != self.cover_state['url']:
             self.cover_state['url'] = result['art']
-            async_call(lambda: fetch_cover(result['art']), self._cover_done)
+            art_url = result['art']
+            async_call(lambda: fetch_cover(art_url),
+                       lambda cover, error: self._cover_done(art_url, cover, error))
         self.card.show_all()
         if result['length'] >0:
             self.position_scale.show()
@@ -396,20 +493,24 @@ class PlayerCard:
             self.position_scale.hide()
             self.stream_bar.show()
 
-    def _cover_done(self, result, error):
+    def _cover_done(self, url, result, error):
+        if url != self.cover_state['url']:
+            return
         if error or result is None:
             self.cover_state['pixbuf'] = None
         else:
             try:
                 pixbuf = GdkPixbuf.Pixbuf.new_from_file(str(result))
                 factor = max(self.cover_size / pixbuf.get_width(), self.cover_size / pixbuf.get_height())
-                scaled_w = max(1, round(pixbuf.get_width() * factor))
-                scaled_h = max(1, round(pixbuf.get_height() * factor))
-                self.cover_state['pixbuf'] = pixbuf.scale_simple(scaled_w, scaled_h, GdkPixbuf.InterpType.HYPER)
+                self.cover_state['pixbuf'] = pixbuf.scale_simple(
+                    max(1, round(pixbuf.get_width() * factor)),
+                    max(1, round(pixbuf.get_height() * factor)), GdkPixbuf.InterpType.HYPER)
             except Exception:
                 self.cover_state['pixbuf'] = None
         self.cover.queue_draw()
 
     def _position_done(self, result, error):
         if not error and result is not None:
+            self.state['position'] = result
+            self.state['position_at'] = time.monotonic()
             self.set_position(result)

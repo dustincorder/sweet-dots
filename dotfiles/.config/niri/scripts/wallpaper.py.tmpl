@@ -5,6 +5,7 @@ import sys
 import tomllib
 
 from i18n import WALLPAPERS as WALLPAPER_LABELS, language, tr
+from settings import shell_running
 
 HOME = Path.home()
 WALLPAPER_DIR = HOME / '.local/share/niri/wallpapers'
@@ -43,7 +44,7 @@ def select_wallpaper(choices):
     return next((image for label, image in choices if label == selected), None)
 
 
-def apply_wallpaper(image):
+def apply_wallpaper(image, startup=False):
     if not image.is_file():
         raise FileNotFoundError(f'{tr("wallpaper_missing")}: {image}')
     # Matugen can write some outputs before a later template fails. Keep the
@@ -74,17 +75,26 @@ def apply_wallpaper(image):
     temporary.symlink_to(image.resolve())
     temporary.replace(CURRENT)
     subprocess.run(['python3', str(HOME / '.config/niri/scripts/settings.py'), '--refresh-style'], check=False)
-    subprocess.run(['niri', 'msg', 'action', 'load-config-file'], check=False)
-    subprocess.run(['swaync-client', '--reload-css'], check=False)
-    subprocess.run(['python3', str(HOME / '.config/niri/scripts/panel.py'), '--reload'], check=False)
+    if not startup:
+        # During autostart Niri is still initializing its IPC socket; a
+        # reload here races socket creation and steals it, and there is no
+        # panel yet to signal. Interactive applies reload all three.
+        # A fresh login picks the rendered config up on its own.
+        subprocess.run(['niri', 'msg', 'action', 'load-config-file'], check=False)
+        if not shell_running():
+            subprocess.run(['python3', str(HOME / '.config/niri/scripts/panel.py'), '--reload'], check=False)
+    if not shell_running():
+        subprocess.run(['swaync-client', '--skip-wait', '--reload-css'], check=False)
     return True
 
 
 def main():
+    startup = '--apply-current' in sys.argv
+    reapply = '--reapply-current' in sys.argv
     choices = available_wallpapers()
-    image = (CURRENT.resolve() if CURRENT.exists() else (choices[0][1] if choices else None)) if '--apply-current' in sys.argv else select_wallpaper(choices)
+    image = (CURRENT.resolve() if CURRENT.exists() else (choices[0][1] if choices else None)) if startup or reapply else select_wallpaper(choices)
     if image is not None:
-        return 0 if apply_wallpaper(image) else 1
+        return 0 if apply_wallpaper(image, startup=startup) else 1
     return 0
 
 

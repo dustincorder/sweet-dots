@@ -3,5 +3,5 @@ general {
 }
 listener {
     timeout = 1800
-    on-timeout = hyprlock --config @HOME@/.config/niri/hyprlock.conf
+    on-timeout = pidof hyprlock || hyprlock --config @HOME@/.config/niri/hyprlock.conf
 }

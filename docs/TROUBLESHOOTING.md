@@ -90,7 +90,7 @@ labels in separate variables so one cannot shadow the translation table.
 ## Recorded MP4 has no `moov` atom
 
 The recorder must receive `SIGINT` and exit before an MP4 is usable.
-Read only the first line of `niri-wf-recorder.pid` as the PID (the second
+Read only the first line of `niri-gpu-recorder.pid` as the PID (the second
 line is the target path), wait for exit, then verify with `ffprobe` before
 showing a success notification. The Waybar recording indicator uses the
 same PID file and is clickable to stop safely.
@@ -117,7 +117,7 @@ requires the affected user's log and package versions.
 ## GTK controls fail to import
 
 Install `python-gobject`, `gtk3`, `gtk-layer-shell` on Arch. Screenshot
-annotation opens in `satty`.
+annotation happens in satty's fullscreen canvas.
 Settings can be smoke-tested under Xvfb; layer-shell controls and screen
 capture require the actual Niri session.
 

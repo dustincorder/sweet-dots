@@ -18,6 +18,13 @@ count, dock position/size, clock format.
 4. Validate: `niri validate`, `git diff --check`. Reload waybar/swaync
    (see `docs/WORKFLOWS.md`).
 
+## New options / icons
+
+A new pref goes in `read_settings()` (validated), `apply()` defaults, `TEXT` (ru+en), the
+GUI page, and — if Quickshell uses it — `Theme.qml`. Output scale/mode render through
+`output_blocks()` into `common.kdl` (`@OUTPUT_BLOCKS@`). Icons: add the SVG body to
+`icons.json` (single quotes, `currentColor`) and use `Icon {}` (QML) or `desktop_ui.icon()` (GTK).
+
 ## Don't
 
 - Add a placeholder without handling it in `render()` + the
@@ -30,6 +37,14 @@ count, dock position/size, clock format.
 
 Settings now use GTK3 (`settings_gui.py` + `desktop_ui.py`), with a layout
 preview and live palette updates from `~/.config/sweet-dots/theme.json`.
+SwayNC notification and control-center widths live in
+`niri/swaync/config.json.tmpl`; desktop card width lives in
+`niri/scripts/desktop-widgets.py.tmpl`. The player shows a seekable timeline
+only when its MPRIS backend exposes a track duration.
+With Quickshell installed, `shell-start.sh` replaces Waybar/SwayNC and the
+GTK desktop widgets as a unit. Its bar reads groups/shortcuts from
+`settings.json`, its theme from `theme.json`, and its notifications use a
+single Quickshell server. Do not reload Waybar while `shell_running()` is true.
 Do not infer colors from SwayNC CSS. Preserve both languages and the
 renderer as the single config writer. `--setup` preserves unsupplied size,
 position, widgets and shortcuts.

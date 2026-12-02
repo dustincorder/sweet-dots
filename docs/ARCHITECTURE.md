@@ -9,16 +9,17 @@ new windows take full column width; splitting is always manual.
 | Role | Tool | Config source |
 |---|---|---|
 | Compositor | Niri | `niri/{config,common,bindings,visuals}.kdl` |
-| Dock | Waybar | `waybar/niri/{config.jsonc,style.css}` |
-| Calendar + notifications + media | SwayNC | `niri/swaync/{config.json,style.css}` |
+| Desktop shell | Quickshell when installed | `quickshell/sweet-dots/*.qml` + `.local/share/sweet-dots/icons.json` |
+| Fallback dock | Waybar | `waybar/niri/{config.jsonc,style.css}` |
+| Fallback notifications | SwayNC | `niri/swaync/{config.json,style.css}` |
 | Launcher / menus | Rofi (drun + dmenu) | `rofi/themes/niri.rasi` |
 | Wallpaper daemon | awww | driven by `wallpaper.py` |
 | Palette from wallpaper | Matugen | `matugen/config.toml` |
 | Lock / idle | hyprlock / hypridle | `niri/hyprlock.template.conf` (matugen output `niri/hyprlock.conf`), `niri/hypridle.conf` |
 | Power menu | wlogout | `wlogout/{layout,style.css}` |
 | Terminals | Kitty (primary), Alacritty | `kitty/`, `alacritty/` |
-| Screenshots | slurp region + grim into satty (annotate) | `scripts/capture.sh` |
-| Recording | wf-recorder (toggle + clickable Waybar status) | `scripts/{record-toggle,recording-status}.sh` |
+| Screenshots | grim fullscreen freeze into satty (in-place annotate) | `scripts/capture.sh` |
+| Recording | gpu-screen-recorder 60 FPS (toggle + clickable Waybar status) | `scripts/{record-toggle,recording-status}.sh` |
 | Clipboard | wl-clipboard + cliphist + rofi | `scripts/clipboard-menu.sh` |
 | Status providers | python3 one-shot JSON | `scripts/{clock,i18n,media-status,keyboard-layout,bluetooth-status}.py/.sh` |
 | Controls | GTK3 + gtk-layer-shell | `scripts/{applets,desktop_ui}.py`, `sweet-dots/theme.json` |

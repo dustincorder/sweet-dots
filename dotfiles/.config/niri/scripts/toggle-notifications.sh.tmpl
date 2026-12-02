@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-python3 "@HOME@/.config/niri/scripts/applets.py" --close
+# Only one overlay at a time: close the controls and the player before the
+# notification center, so the clock click never stacks panels.
+python3 "@HOME@/.config/niri/scripts/applets.py" --close 2>/dev/null || true
+python3 "@HOME@/.config/niri/scripts/media-overlay.py" --close 2>/dev/null || true
+if command -v qs >/dev/null 2>&1 && qs -c sweet-dots ipc call notifications toggle >/dev/null 2>&1; then
+  exit 0
+fi
 swaync-client --toggle-panel

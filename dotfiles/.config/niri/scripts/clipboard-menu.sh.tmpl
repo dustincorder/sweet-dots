@@ -4,18 +4,24 @@ set -euo pipefail
 theme="@HOME@/.config/rofi/themes/niri.rasi"
 language="$(python3 @HOME@/.config/niri/scripts/i18n.py)"
 if [ "$language" = ru ]; then prompt='Буфер обмена'; else prompt='Clipboard'; fi
+if [ "$language" = ru ]; then wipe_label='󰃢  Очистить историю буфера'; else wipe_label='󰃢  Clear clipboard history'; fi
+# History lives in RAM ($XDG_RUNTIME_DIR dies with logout), capped at 50.
+db_args=(-db-path "${XDG_RUNTIME_DIR:-/run/user/1000}/cliphist/db")
 cache="${XDG_CACHE_HOME:-$HOME/.cache}/sweet-dots/clipboard-previews"
 mkdir -p "$cache"
 rows="$(mktemp)"
 trap 'rm -f "$rows"' EXIT
+printf '%s\0\n' "$wipe_label" >> "$rows"
+entries=0
 while IFS= read -r entry; do
     [ -n "$entry" ] || continue
+    entries=$((entries + 1))
     id="${entry%%$'\t'*}"
     preview="${entry#*$'\t'}"
     if [[ "$preview" == '[[ binary data '* ]]; then
         image="$cache/$id.png"
         if [ ! -f "$image" ]; then
-            printf '%s' "$entry" | cliphist decode | magick - -thumbnail '128x80>' "$image" 2>/dev/null || rm -f "$image"
+            printf '%s' "$entry" | cliphist "${db_args[@]}" decode | magick - -thumbnail '128x80>' "$image" 2>/dev/null || rm -f "$image"
         fi
         label="󰋩  ${preview#\[\[ binary data }"
         label="${label%]]}"
@@ -23,17 +29,24 @@ while IFS= read -r entry; do
     else
         printf '%s\0\n' "$entry" >> "$rows"
     fi
-done < <(cliphist list)
-if [ ! -s "$rows" ]; then
+done < <(cliphist "${db_args[@]}" list)
+if [ "$entries" -eq 0 ]; then
     if [ "$language" = ru ]; then notify-send 'Буфер обмена' 'История буфера обмена пуста'; else notify-send 'Clipboard' 'Clipboard history is empty'; fi
     exit 0
 fi
 selection="$(rofi -dmenu -i -show-icons -p "$prompt" -theme "$theme" < "$rows")" || exit 0
 [ -n "$selection" ] || exit 0
+if [ "$selection" = "$wipe_label" ]; then
+    cliphist "${db_args[@]}" wipe
+    rm -rf "$cache"
+    mkdir -p "$cache"
+    if [ "$language" = ru ]; then notify-send 'Буфер обмена' 'История очищена'; else notify-send 'Clipboard' 'Clipboard history cleared'; fi
+    exit 0
+fi
 id="${selection%%$'\t'*}"
-entry="$(cliphist list | awk -F '\t' -v id="$id" '$1 == id { print; exit }')"
+entry="$(cliphist "${db_args[@]}" list | awk -F '\t' -v id="$id" '$1 == id { print; exit }')"
 if [[ "$entry" == *$'\t[[ binary data '* ]]; then
-    printf '%s' "$entry" | cliphist decode | wl-copy --type image/png
+    printf '%s' "$entry" | cliphist "${db_args[@]}" decode | wl-copy --type image/png
 else
-    printf '%s' "$entry" | cliphist decode | wl-copy
+    printf '%s' "$entry" | cliphist "${db_args[@]}" decode | wl-copy
 fi

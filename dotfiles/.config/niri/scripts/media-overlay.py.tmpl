@@ -8,9 +8,9 @@ import subprocess
 import sys
 import time
 
-from desktop_ui import Gdk, GLib, Gtk, box, grab_popup, label, style
+from desktop_ui import Gdk, GLib, Gtk, box, grab_popup, label, style, watch_focus
 from i18n import tr
-from player_common import PlayerCard, overlay_width
+from player_common import PlayerCard, overlay_width, screen_size
 import settings
 
 
@@ -68,20 +68,60 @@ def run():
     root.set_default_size(overlay_width(0.3, 320, 420), -1)
     root.set_decorated(False)
     root.connect('destroy', Gtk.main_quit)
-    root.connect('key-press-event', lambda widget, event: widget.destroy() if event.keyval == Gdk.KEY_Escape else False)
-    born = time.monotonic()
-    def focus_out(widget, *_):
-        # Niri hands focus back right after mapping; only honor later losses.
-        if time.monotonic() - born < 2:
+    root.connect('key-press-event', lambda widget, event: close() if event.keyval == Gdk.KEY_Escape else False)
+    closed = {'done': False, 'catcher': False}
+
+    def close(*_):
+        if closed['done']:
             return False
+        closed['done'] = True
+        root.destroy()
+        return False
+
+    def drop_catcher(*_):
+        if not closed['catcher']:
+            closed['catcher'] = True
+            catcher.destroy()
+    # Transparent fullscreen catcher under the overlay: wallpaper clicks
+    # never change focus, so the IPC stream cannot see them. Layer BOTTOM
+    # sits below real windows (no click swallowing) but above the desktop.
+    screen_w, screen_h = screen_size()
+    catcher = Gtk.Window()
+    catcher.set_app_paintable(True)
+    catcher_visual = catcher.get_screen().get_rgba_visual()
+    if catcher_visual:
+        catcher.set_visual(catcher_visual)
+    catcher.set_decorated(False)
+    catcher.set_default_size(screen_w, screen_h)
+    catcher.connect('button-press-event', close)
+    Layer.init_for_window(catcher)
+    Layer.set_namespace(catcher, 'sweet-dots-media-catcher')
+    Layer.set_layer(catcher, Layer.Layer.BOTTOM)
+    for edge in (Layer.Edge.TOP, Layer.Edge.BOTTOM, Layer.Edge.LEFT, Layer.Edge.RIGHT):
+        Layer.set_anchor(catcher, edge, True)
+        Layer.set_margin(catcher, edge, 0)
+    Layer.set_exclusive_zone(catcher, -1)
+    root.connect('destroy', drop_catcher)
+    seen = {'focus': False}
+
+    def focus_in(widget, *_):
+        seen['focus'] = True
+        return False
+
+    def focus_out(widget, *_):
+        # Ignore map-time noise: only a loss after real focus closes.
+        if not seen['focus']:
+            return False
+
         def check():
             if any(window.is_active() and window.get_transient_for() == root for window in Gtk.Window.list_toplevels()):
                 return False
             if not root.is_active():
-                root.destroy()
+                close()
             return False
         GLib.timeout_add(150, check)
         return False
+    root.connect('focus-in-event', focus_in)
     root.connect('focus-out-event', focus_out)
     Layer.init_for_window(root)
     Layer.set_namespace(root, 'sweet-dots-media')
@@ -119,13 +159,15 @@ def run():
         return True
 
     os.environ['LC_ALL'] = 'C'
-    signal.signal(signal.SIGUSR1, lambda *_: GLib.idle_add(root.destroy))
+    signal.signal(signal.SIGUSR1, lambda *_: GLib.idle_add(close))
     subprocess.run(['swaync-client', '--close-panel'], check=False, stdout=subprocess.DEVNULL,
                    stderr=subprocess.DEVNULL)
     grab_popup(root)
+    catcher.show_all()
     root.show_all()
     card.widget.hide()
     slow()
+    watch_focus(close)
     GLib.timeout_add_seconds(2, slow)
     GLib.timeout_add_seconds(1, tick)
     Gtk.main()

@@ -1,16 +1,23 @@
 #!/usr/bin/env bash
-# Screenshots: slurp + grim into satty (annotate, save with Ctrl+S, copy with Ctrl+C).
+# Screenshots: grim freezes the full screen straight into satty fullscreen
+# (no separate editor window). Crop and draw arrows/blur right on the
+# frozen canvas: Enter saves to ~/Pictures/Screenshots, copies to the
+# clipboard and exits; Escape cancels instantly.
 set -euo pipefail
 shot_dir="$(xdg-user-dir PICTURES 2>/dev/null || true)"
 [[ -z "$shot_dir" ]] && shot_dir="$HOME/Pictures"
 shot_dir="$shot_dir/Screenshots"
 mkdir -p "$shot_dir"
 output="$shot_dir/shot-%Y-%m-%d_%H-%M-%S.png"
-case "${1:-region}" in
-    full)
-        grim - | satty --filename - --fullscreen --output-filename "$output" ;;
-    *)
-        geometry="$(slurp -d)" || exit 0
-        [[ -z "$geometry" ]] && exit 0
-        grim -g "$geometry" - | satty --filename - --output-filename "$output" ;;
-esac
+# Region selection happens inside satty (initial crop tool), so every mode
+# takes the same fullscreen freeze; the argument stays for compatibility.
+grim - | satty --filename - \
+    --fullscreen \
+    --no-window-decoration \
+    --initial-tool crop \
+    --copy-command wl-copy \
+    --early-exit copy,save \
+    --actions-on-enter save-to-clipboard,save-to-file,exit \
+    --actions-on-escape exit \
+    --save-after-copy \
+    -o "$output"

@@ -1,30 +1,144 @@
-* { font-family: "SF Pro Display", "Inter", "Noto Sans", "Symbols Nerd Font"; font-size: 13px; }
-button { font-family: "SF Pro Display", "Symbols Nerd Font", "Noto Sans"; }
+* { font-family: "Inter", "Noto Sans", "Symbols Nerd Font"; font-size: 13px; }
+button { font-family: "Inter", "Symbols Nerd Font", "Noto Sans"; }
 window, .notification-popups { background: transparent; }
 .notification-popups { padding: 10px; }
+
 .control-center {
   margin: 0;
   background: {{colors.surface.dark.hex}};
   border: 1px solid {{colors.outline_variant.dark.hex}};
-  border-radius: 16px;
+  border-radius: 18px;
   color: {{colors.on_surface.dark.hex}};
-  padding: 14px;
+  padding: 16px;
 }
 .control-center-list { background: transparent; }
-.widget-title { color: {{colors.on_surface.dark.hex}}; font-size: 16px; font-weight: 600; margin: 4px 2px 10px; }
+.control-center button { border-radius: 10px; box-shadow: none; }
+
+/* --- Title / clear --- */
+.widget-title { color: {{colors.on_surface.dark.hex}}; font-size: 16px; font-weight: 600; margin: 4px 2px 12px; }
 .widget-title > button {
-  background: {{colors.surface_container.dark.hex}};
-  border: 1px solid {{colors.outline_variant.dark.hex}};
-  border-radius: 10px;
-  color: {{colors.primary.dark.hex}};
-  padding: 5px 10px;
+  background: {{colors.primary_container.dark.hex}};
+  border: none;
+  border-radius: 999px;
+  color: {{colors.on_primary_container.dark.hex}};
+  padding: 6px 14px;
+  font-weight: 600;
 }
-.widget-dnd { background: {{colors.surface_container.dark.hex}}; border-radius: 12px; margin: 5px 0; padding: 10px; }
-.widget-volume, .widget-mpris, .widget-buttons-grid {
+.widget-title > button:hover { background: {{colors.primary.dark.hex}}; color: {{colors.on_primary.dark.hex}}; }
+
+/* --- Calendar: round day buttons, accent on the active day --- */
+.widget-calendar {
   background: {{colors.surface_container.dark.hex}};
   border: 1px solid {{colors.outline_variant.dark.hex}};
-  border-radius: 15px;
-  margin: 5px 0;
+  border-radius: 14px;
+  color: {{colors.on_surface.dark.hex}};
+  margin: 6px 0;
+  padding: 12px;
+}
+.widget-calendar calendar { color: {{colors.on_surface.dark.hex}}; }
+.widget-calendar calendar header { color: {{colors.on_surface_variant.dark.hex}}; font-weight: 600; }
+.widget-calendar calendar:selected,
+.widget-calendar calendar.highlight,
+.widget-calendar calendar:focus:selected {
+  background: {{colors.primary.dark.hex}};
+  color: #ffffff;
+  border-radius: 999px;
+}
+.widget-calendar calendar:indeterminate,
+.widget-calendar calendar.other-month { color: {{colors.outline.dark.hex}}; }
+.widget-calendar calendar button:hover {
+  background: {{colors.surface_container_high.dark.hex}};
+  border-radius: 999px;
+}
+.widget-calendar .calendar-day-label,
+.widget-calendar .calendar-date-label { color: {{colors.on_surface_variant.dark.hex}}; font-weight: 600; }
+
+/* --- MPRIS player card: rounded cover, large controls --- */
+.widget-mpris {
+  background: {{colors.surface_container.dark.hex}};
+  border: 1px solid {{colors.outline_variant.dark.hex}};
+  border-radius: 16px;
+  margin: 6px 0;
+  padding: 14px;
+}
+.widget-mpris .widget-mpris-player {
+  background: {{colors.surface_container.dark.hex}};
+  border-radius: 14px;
+  margin: 0;
+  box-shadow: none;
+}
+.widget-mpris .widget-mpris-player .mpris-background { opacity: 0; }
+.widget-mpris .widget-mpris-player .mpris-overlay {
+  background: {{colors.surface_container.dark.hex}};
+  border-radius: 14px;
+  padding: 8px;
+}
+.widget-mpris-album-art { border-radius: 14px; }
+.widget-mpris-title { color: {{colors.on_surface.dark.hex}}; font-weight: 700; font-size: 14px; }
+.widget-mpris-subtitle { color: {{colors.on_surface_variant.dark.hex}}; }
+.widget-mpris-player button,
+.widget-mpris > box > button,
+.widget-mpris button {
+  background: transparent;
+  border: none;
+  color: {{colors.on_surface.dark.hex}};
+  min-width: 40px;
+  min-height: 40px;
+  border-radius: 999px;
+  padding: 0;
+}
+.widget-mpris button:hover { background: {{colors.surface_container_high.dark.hex}}; }
+.widget-mpris button.image-button:hover image,
+.widget-mpris button:hover image { color: {{colors.primary.dark.hex}}; }
+
+/* --- Notifications: cards, spaced, no square frames, separators --- */
+.notification-row { outline: none; background: transparent; }
+.notification-row:focus, .notification-row:hover { background: transparent; }
+.notification-group, .notification-group:focus {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+}
+.notification-row .notification-background,
+.notification-row .notification-background .notification {
+  box-shadow: none;
+}
+.control-center .control-center-list .notification { box-shadow: none; }
+.notification {
+  background: {{colors.surface_container.dark.hex}};
+  border: none;
+  border-radius: 14px;
+  color: {{colors.on_surface.dark.hex}};
+  margin: 6px 0;
+  padding: 16px;
+}
+.notification-row + .notification-row { border-top: 1px solid {{colors.outline_variant.dark.hex}}; }
+.notification-content { padding: 2px; }
+.notification .summary { color: {{colors.on_surface.dark.hex}}; font-weight: 600; font-size: 14px; }
+.notification .body { color: {{colors.on_surface_variant.dark.hex}}; }
+.notification .time { color: {{colors.outline.dark.hex}}; font-size: 11px; }
+.notification .close-button {
+  background: {{colors.surface.dark.hex}};
+  border: none;
+  border-radius: 999px;
+  color: {{colors.on_surface.dark.hex}};
+  min-width: 22px;
+  min-height: 22px;
+  padding: 0;
+}
+.notification .close-button:hover { background: {{colors.error.dark.hex}}; color: {{colors.on_error.dark.hex}}; }
+.notification .notification-action { border-radius: 999px; }
+.notification-default-action { background: transparent; border: none; }
+
+/* --- Misc widgets --- */
+.widget-dnd { background: {{colors.surface_container.dark.hex}}; border-radius: 12px; margin: 6px 0; padding: 10px; }
+.widget-dnd > switch { border-radius: 999px; }
+.widget-volume, .widget-buttons-grid {
+  background: {{colors.surface_container.dark.hex}};
+  border: 1px solid {{colors.outline_variant.dark.hex}};
+  border-radius: 14px;
+  margin: 6px 0;
   padding: 10px;
 }
 .widget-buttons-grid > flowbox > flowboxchild > button {
@@ -38,31 +152,6 @@ window, .notification-popups { background: transparent; }
 .widget-buttons-grid > flowbox > flowboxchild > button:hover,
 .widget-title > button:hover { background: {{colors.surface_container_high.dark.hex}}; }
 .widget-buttons-grid > flowbox > flowboxchild > button.toggle:checked {
-  background: {{colors.primary_container.dark.hex}};
-  color: {{colors.on_primary_container.dark.hex}};
+  background: {{colors.primary.dark.hex}};
+  color: {{colors.on_primary.dark.hex}};
 }
-.notification-row { outline: none; }
-.notification {
-  background: {{colors.surface_container_low.dark.hex}};
-  border: 1px solid {{colors.outline_variant.dark.hex}};
-  border-radius: 15px;
-  color: {{colors.on_surface.dark.hex}};
-  margin: 5px 0;
-  padding: 10px;
-}
-.notification-content { padding: 2px; }
-.summary { color: {{colors.on_surface.dark.hex}}; font-weight: 600; }
-.body { color: {{colors.on_surface_variant.dark.hex}}; }
-.close-button { background: {{colors.surface.dark.hex}}; border-radius: 8px; color: {{colors.on_surface.dark.hex}}; }
-.widget-calendar {
-  background: {{colors.surface_container.dark.hex}};
-  border: 1px solid {{colors.outline_variant.dark.hex}};
-  border-radius: 15px;
-  color: {{colors.on_surface.dark.hex}};
-  margin: 5px 0;
-  padding: 10px;
-}
-.widget-calendar calendar:selected { background: {{colors.primary_container.dark.hex}}; color: {{colors.on_primary_container.dark.hex}}; border-radius: 8px; }
-.widget-calendar calendar:indeterminate { color: {{colors.outline.dark.hex}}; }
-
-.control-center button { border-radius: 10px; box-shadow: none; }

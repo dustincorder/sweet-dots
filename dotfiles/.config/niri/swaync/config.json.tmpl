@@ -6,7 +6,7 @@
   "control-center-positionY": "@PANEL_POSITION@",
   "layer": "overlay",
   "control-center-layer": "overlay",
-  "control-center-width": 420,
+  "control-center-width": 520,
   "control-center-height": -1,
   "fit-to-screen": false,
   "control-center-margin-top": @OVERLAY_MARGIN_TOP@,
@@ -14,7 +14,7 @@
   "ignore-gtk-theme": true,
   "cssPriority": "user",
   "control-center-exclusive-zone": false,
-  "notification-window-width": 350,
+  "notification-window-width": 460,
   "timeout": 6,
   "timeout-low": 3,
   "timeout-critical": 0,
@@ -27,6 +27,7 @@
   "text-empty": "@UI_EMPTY@",
   "widgets": [
     "calendar",
+    "mpris",
     "title",
     "notifications"
   ],
@@ -36,6 +37,7 @@
       "clear-all-button": true,
       "button-text": "@UI_CLEAR@"
     },
+    "mpris": {"image-size": 96, "image-radius": 16},
     "calendar": {"show-day-label": true, "show-date-label": true}
   }
 }

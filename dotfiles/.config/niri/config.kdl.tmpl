@@ -1,6 +1,9 @@
 include "common.kdl"
 
-spawn-at-startup "/usr/lib/hyprpolkitagent/hyprpolkitagent"
+// The polkit agent path differs across distros (/usr/lib vs /usr/libexec).
+// Probe known locations so a missing binary exits quietly instead of
+// failing the autostart entry and spamming the session log.
+spawn-sh-at-startup "p=\"$(command -v hyprpolkitagent 2>/dev/null)\"; [ -x \"$p\" ] && exec \"$p\"; [ -x /usr/lib/hyprpolkitagent/hyprpolkitagent ] && exec /usr/lib/hyprpolkitagent/hyprpolkitagent; [ -x /usr/libexec/hyprpolkitagent ] && exec /usr/libexec/hyprpolkitagent"
 spawn-at-startup "hypridle" "--config" "@HOME@/.config/niri/hypridle.conf"
 
 binds {

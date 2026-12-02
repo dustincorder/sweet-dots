@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+"""Lightweight metric, hardware, and network feed for the Quickshell desktop."""
+from collections import deque
+import json
+import os
+from pathlib import Path
+import subprocess
+import time
+
+
+def cpu_temp():
+    preferred = {'k10temp', 'coretemp', 'cpu_thermal', 'acpitz'}
+    fallback = None
+    for hwmon in sorted(Path('/sys/class/hwmon').glob('hwmon*')):
+        try:
+            name = (hwmon / 'name').read_text().strip()
+            inputs = sorted(hwmon.glob('temp*_input'))
+            if not inputs:
+                continue
+            temp = round(int(inputs[0].read_text().strip()) / 1000)
+        except (OSError, ValueError, IndexError):
+            continue
+        if name in preferred:
+            return temp
+        if fallback is None:
+            fallback = temp
+    return fallback
+
+
+def counters():
+    cpu = [int(part) for part in Path('/proc/stat').read_text().splitlines()[0].split()[1:]]
+    idle = cpu[3] + (cpu[4] if len(cpu) > 4 else 0)
+    net = [0, 0]
+    for line in Path('/proc/net/dev').read_text().splitlines()[2:]:
+        if ':' not in line:
+            continue
+        name, values = line.split(':', 1)
+        if name.strip() != 'lo':
+            fields = values.split()
+            net[0] += int(fields[0])
+            net[1] += int(fields[8])
+    disks = {path.name for path in Path('/sys/block').iterdir()
+             if not path.name.startswith(('loop', 'ram', 'zram', 'dm-', 'md'))}
+    disk = [0, 0]
+    for line in Path('/proc/diskstats').read_text().splitlines():
+        fields = line.split()
+        if fields[2] in disks:
+            disk[0] += int(fields[5]) * 512
+            disk[1] += int(fields[9]) * 512
+    return (sum(cpu), idle, *net, *disk)
+
+
+def rate(value, suffix=True):
+    for unit in ('B', 'KB', 'MB', 'GB'):
+        if value < 1024 or unit == 'GB':
+            text = f'{value:.0f}' if value >= 10 or unit == 'B' else f'{value:.1f}'
+            return f'{text} {unit}/s' if suffix else f'{text}{"" if unit == "B" else unit[0]}'
+        value /= 1024
+
+
+def uptime_text():
+    seconds = int(float(Path('/proc/uptime').read_text().split()[0]))
+    days, seconds = divmod(seconds, 86400)
+    hours, seconds = divmod(seconds, 3600)
+    if days:
+        return f'{days}d {hours}h'
+    if hours:
+        return f'{hours}h {seconds // 60}m'
+    return f'{seconds // 60}m'
+
+
+def net_state():
+    wireless = {}
+    try:
+        for line in Path('/proc/net/wireless').read_text().splitlines()[2:]:
+            if ':' in line:
+                iface, rest = line.split(':', 1)
+                parts = rest.split()
+                if len(parts) >= 2:
+                    wireless[iface.strip()] = min(100, round(float(parts[1].rstrip('.')) * 100 / 70))
+    except (OSError, ValueError):
+        pass
+    for iface_dir in sorted(Path('/sys/class/net').iterdir()):
+        name = iface_dir.name
+        if name == 'lo' or name.startswith(('docker', 'veth', 'br-', 'virbr', 'tailscale', 'zt', 'tun', 'wg')):
+            continue
+        try:
+            state = (iface_dir / 'operstate').read_text().strip()
+        except OSError:
+            continue
+        if state != 'up':
+            continue
+        if name in wireless or (iface_dir / 'wireless').exists():
+            return {'kind': 'wifi', 'signal': wireless.get(name, 75), 'iface': name}
+        return {'kind': 'wired', 'signal': 100, 'iface': name}
+    return {'kind': 'off', 'signal': 0, 'iface': ''}
+
+
+def backlight_info():
+    result = subprocess.run(['brightnessctl', '-c', 'backlight', '-m'],
+                            capture_output=True, text=True, check=False)
+    if result.returncode != 0 or not result.stdout.strip():
+        return None
+    parts = result.stdout.splitlines()[0].split(',')
+    if len(parts) >= 4 and parts[3].endswith('%'):
+        try:
+            return int(parts[3][:-1])
+        except ValueError:
+            return None
+    return None
+
+
+def snapshot(before, after, elapsed, histories):
+    total = max(1, after[0] - before[0])
+    idle = max(0, after[1] - before[1])
+    cpu = round(100 * (total - idle) / total)
+    mem_map = {}
+    for line in Path('/proc/meminfo').read_text().splitlines():
+        key, value = line.split(':', 1)
+        mem_map[key] = int(value.split()[0])
+    used = mem_map['MemTotal'] - mem_map.get('MemAvailable', mem_map.get('MemFree', 0))
+    mem = round(100 * used / mem_map['MemTotal'])
+    down_bps = max(0, after[2] - before[2]) / elapsed
+    up_bps = max(0, after[3] - before[3]) / elapsed
+    read_bps = max(0, after[4] - before[4]) / elapsed
+    write_bps = max(0, after[5] - before[5]) / elapsed
+    net_total = down_bps + up_bps
+    disk_raw = read_bps + write_bps
+    disk_smooth = histories['disk'][-1] * 0.68 + disk_raw * 0.32
+    histories['cpu'].append(cpu)
+    histories['mem'].append(mem)
+    histories['net'].append(round(net_total, 1))
+    histories['disk'].append(round(disk_smooth, 1))
+    recording_file = Path(os.environ.get('XDG_RUNTIME_DIR', '/tmp')) / 'niri-gpu-recorder.pid'
+    try:
+        os.kill(int(recording_file.read_text().strip()), 0)
+        recording = True
+    except (OSError, ValueError):
+        recording = False
+    return {
+        'cpu': cpu,
+        'temp': cpu_temp(),
+        'mem': mem,
+        'mem_gb': f'{used / 1024 / 1024:.1f} GB',
+        'net': rate(net_total),
+        'down': rate(down_bps, False),
+        'up': rate(up_bps, False),
+        'disk': rate(disk_smooth),
+        'read': rate(read_bps, False),
+        'write': rate(write_bps, False),
+        'uptime': uptime_text(),
+        'recording': recording,
+        'network': net_state(),
+        'backlight': backlight_info(),
+        'hist': {key: list(values) for key, values in histories.items()},
+    }
+
+
+def main():
+    histories = {key: deque([0.0] * 36, maxlen=36) for key in ('cpu', 'mem', 'net', 'disk')}
+    before, previous = counters(), time.monotonic()
+    delay = 0.25
+    while True:
+        time.sleep(delay)
+        delay = 1.5
+        after, now = counters(), time.monotonic()
+        print(json.dumps(snapshot(before, after, max(now - previous, 0.1), histories)), flush=True)
+        before, previous = after, now
+
+
+if __name__ == '__main__':
+    main()

@@ -1,30 +1,34 @@
 # Skill: capture-clipboard
 
 Triggers: screenshot, screen recording, clipboard history, annotation,
-satty, wf-recorder, cliphist.
+satty, gpu-screen-recorder, cliphist.
 
-## Screenshot (`scripts/capture.sh region|full`)
+## Screenshot (`scripts/capture.sh`)
 
-Region: `slurp -d` selection piped through `grim -g` into
-`satty --filename -` (Escape in slurp exits silently, no editor opens).
-Full: `grim -` of every output into satty fullscreen. Files land in the
-XDG pictures `Screenshots` dir via satty `--output-filename` with a
-timestamp; Ctrl+S saves, Ctrl+C copies.
+`grim -` freezes the full screen straight into `satty --fullscreen`
+(Niri `open-fullscreen` rule keeps it borderless, `--no-window-decoration`
+removes the title bar). Region selection is the initial crop tool;
+arrows/text/blur draw directly on the frozen canvas. Enter runs
+`save-to-clipboard,save-to-file,exit` into the XDG pictures `Screenshots`
+dir, Escape runs `exit` with no output.
 
 
 ## Recording (`scripts/record-toggle.sh [audio|silent] [region|full]`)
 
 Toggle by design: run again to stop. PID + target file in
-`$XDG_RUNTIME_DIR/niri-wf-recorder.pid`, log next to it, output in the
-XDG videos dir. Silent mode omits `--audio`; audio mode uses the
-default sink monitor. The Waybar `custom/recording` indicator appears
-only while the PID is alive and stops recording on click. Stop waits for
-MP4 finalization and validates it with `ffprobe` before notifying success.
+`$XDG_RUNTIME_DIR/niri-gpu-recorder.pid`, log next to it, output in the
+XDG videos `Recordings` dir. Backend is `gpu-screen-recorder` at 60 FPS:
+`-w region -region` takes `slurp -d` geometry in native `WxH+X+Y`
+(a bare click falls back to `-w screen`), audio mode passes
+`-a "default_output|default_input"` for system sound + microphone while
+silent mode records video only. The Waybar `custom/recording` indicator appears
+only while the PID is alive and stops recording on click. Stop sends
+SIGINT, waits for MP4 finalization and validates it with `ffprobe` before notifying success.
 
 ## Clipboard (`scripts/clipboard-menu.sh`, `Mod+V`)
 
-Chain: niri-spawned `wl-paste --watch cliphist store` → `cliphist list`
-→ rofi dmenu (themed `niri.rasi`, explicit accept/cancel keys) →
+Chain: niri-spawned `wl-paste --watch cliphist -db-path $XDG_RUNTIME_DIR/cliphist/db -max-items 50 store`
+(RAM, wiped at every login) → `cliphist list` → rofi dmenu (themed `niri.rasi`, explicit accept/cancel keys, wipe row first) →
 `cliphist decode | wl-copy`. Image rows get cached PNG thumbnails for
 Rofi's icon preview; selecting one copies the original bytes back with
 the `image/png` MIME type. Empty history notifies instead of opening an

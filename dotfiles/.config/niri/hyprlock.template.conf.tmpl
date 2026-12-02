@@ -9,18 +9,19 @@ label {
     font_family = SF Pro Display
     font_size = 66
     color = {{colors.on_surface.dark.rgb}}
-    position = 0, -70
+    position = 0, 90
     halign = center
     valign = center
 }
 input-field {
     size = 330, 54
-    position = 0, 50
+    position = 0, -50
     halign = center
     valign = center
     outline_thickness = 2
-    dots_size = 0.28
+    dots_size = 0.25
     dots_spacing = 0.22
+    fade_on_empty = false
     hide_input = false
     outer_color = {{colors.primary.dark.rgb}}
     inner_color = {{colors.surface_container.dark.rgb}}
@@ -28,5 +29,5 @@ input-field {
     fail_color = {{colors.error.dark.rgb}}
     check_color = {{colors.secondary.dark.rgb}}
     placeholder_text = @UI_PASSWORD@
-    rounding = 14
+    rounding = 16
 }

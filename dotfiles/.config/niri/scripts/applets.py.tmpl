@@ -9,10 +9,10 @@ import subprocess
 import sys
 import time
 
-from desktop_ui import Gdk, GLib, Gtk, async_call, box, button, command, grab_popup, label, style
+from desktop_ui import Gdk, GLib, Gtk, async_call, box, button, command, grab_popup, label, style, watch_focus
 from i18n import tr
 import settings
-from player_common import overlay_height, overlay_width
+from player_common import overlay_height, overlay_width, screen_size
 
 
 def nm_fields(line):
@@ -120,20 +120,60 @@ def run():
     root.set_default_size(width, -1)
     root.set_decorated(False)
     root.connect('destroy', Gtk.main_quit)
-    root.connect('key-press-event', lambda widget, event: widget.destroy() if event.keyval == Gdk.KEY_Escape else False)
-    born = time.monotonic()
-    def focus_out(widget, *_):
-        # Niri hands focus back right after mapping; only honor later losses.
-        if time.monotonic() - born <2:
+    closed = {'done': False, 'catcher': False}
+
+    def close(*_):
+        if closed['done']:
             return False
+        closed['done'] = True
+        root.destroy()
+        return False
+
+    def drop_catcher(*_):
+        if not closed['catcher']:
+            closed['catcher'] = True
+            catcher.destroy()
+    root.connect('key-press-event', lambda widget, event: close() if event.keyval == Gdk.KEY_Escape else False)
+    # Transparent fullscreen catcher under the overlay: wallpaper clicks
+    # never change focus, so the IPC stream cannot see them. Layer BOTTOM
+    # sits below real windows (no click swallowing) but above the desktop.
+    screen_w, screen_h = screen_size()
+    catcher = Gtk.Window()
+    catcher.set_app_paintable(True)
+    catcher_visual = catcher.get_screen().get_rgba_visual()
+    if catcher_visual:
+        catcher.set_visual(catcher_visual)
+    catcher.set_decorated(False)
+    catcher.set_default_size(screen_w, screen_h)
+    catcher.connect('button-press-event', close)
+    Layer.init_for_window(catcher)
+    Layer.set_namespace(catcher, 'sweet-dots-controls-catcher')
+    Layer.set_layer(catcher, Layer.Layer.BOTTOM)
+    for edge in (Layer.Edge.TOP, Layer.Edge.BOTTOM, Layer.Edge.LEFT, Layer.Edge.RIGHT):
+        Layer.set_anchor(catcher, edge, True)
+        Layer.set_margin(catcher, edge, 0)
+    Layer.set_exclusive_zone(catcher, -1)
+    root.connect('destroy', drop_catcher)
+    seen = {'focus': False}
+
+    def focus_in(widget, *_):
+        seen['focus'] = True
+        return False
+
+    def focus_out(widget, *_):
+        # Ignore map-time noise: only a loss after real focus closes.
+        if not seen['focus']:
+            return False
+
         def check():
             if any(window.is_active() and window.get_transient_for() == root for window in Gtk.Window.list_toplevels()):
                 return False
             if not root.is_active():
-                root.destroy()
+                close()
             return False
         GLib.timeout_add(150, check)
         return False
+    root.connect('focus-in-event', focus_in)
     root.connect('focus-out-event', focus_out)
     Layer.init_for_window(root)
     Layer.set_namespace(root, 'sweet-dots-controls')
@@ -191,16 +231,20 @@ def run():
                 refresh()
         async_call(lambda: command(argv, timeout), done)
 
-    def slider_row(parent, icon, value, commit):
-        row = box(False,10)
-        row.pack_start(label(icon), False, False,0)
-        slider = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL,0,100,1)
+    def slider_row(parent, icon, value, commit, extra=None):
+        row = box(False, 10)
+        row.pack_start(label(icon, 'big'), False, False, 0)
+        slider = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
         slider.set_value(min(100, max(0, value)))
         slider.set_digits(0)
         slider.set_draw_value(False)
         slider.set_hexpand(True)
+        percent = label(f'{round(value)}%', 'muted')
+        percent.set_xalign(1)
+        percent.set_size_request(44, -1)
         pending = [None]
         def changed(widget):
+            percent.set_text(f'{round(widget.get_value())}%')
             if pending[0]:
                 GLib.source_remove(pending[0])
             def apply():
@@ -210,8 +254,16 @@ def run():
                 return False
             pending[0] = GLib.timeout_add(150, apply)
         slider.connect('value-changed', changed)
-        row.pack_start(slider, True, True,0)
-        parent.pack_start(row, True, True,0)
+        row.pack_start(slider, True, True, 0)
+        row.pack_start(percent, False, False, 0)
+        if extra is not None:
+            row.pack_start(extra, False, False, 0)
+        parent.pack_start(row, True, True, 0)
+
+    def card(caption):
+        frame = box(spacing=10, css='applet-card')
+        frame.pack_start(label(caption, 'applet-title'), False, False, 0)
+        return frame
 
     def toggle_row(parent, caption, active, argv, extra=None):
         row = box(False,8)
@@ -250,18 +302,15 @@ def run():
         return False
 
     def render(parent, state):
-        slider_row(parent, '󰝟' if state['muted'] else '󰕾', state['volume'],
-                            lambda value: subprocess.Popen(['wpctl', 'set-volume', '@DEFAULT_AUDIO_SINK@',
-                            f'{value /100:.2f}'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
-        if state['bright'] is not None:
-            def set_bright(value):
-                try:
-                    maximum = int((state['bright_dev'] / 'max_brightness').read_text())
-                    (state['bright_dev'] / 'brightness').write_text(str(max(1, round(maximum * value /100))))
-                except OSError:
-                    pass
-            slider_row(parent, '󰃠', state['bright'], set_bright)
-        parent.pack_start(label(tr('output_device'), 'muted'), False, False,0)
+        # --- Audio card: volume + live percent + mute + output + mic ---
+        audio_card = card(tr('audio'))
+        muted = state['muted']
+        mute = button('󰝟' if muted else '󰕾',
+                      lambda: operation(['wpctl', 'set-mute', '@DEFAULT_AUDIO_SINK@', 'toggle']), 'pill')
+        mute.set_tooltip_text(tr('mute'))
+        slider_row(audio_card, '󰝟' if muted else '󰕾', state['volume'],
+                   lambda value: subprocess.Popen(['wpctl', 'set-volume', '@DEFAULT_AUDIO_SINK@',
+                   f'{value /100:.2f}'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL), extra=mute)
         combo = Gtk.ComboBoxText()
         guard = {'ready': False}
         for sink in state['sinks']:
@@ -275,32 +324,55 @@ def run():
             if guard['ready'] and widget.get_active_id():
                 operation(['pactl', 'set-default-sink', widget.get_active_id()])
         combo.connect('changed', picked)
-        parent.pack_start(combo, True, True,0)
+        audio_card.pack_start(label(tr('output_device'), 'muted'), False, False, 0)
+        audio_card.pack_start(combo, True, True, 0)
+        if state['mic_muted'] is not None:
+            toggle_row(audio_card, tr('microphone'), not state['mic_muted'],
+                       ['wpctl', 'set-mute', '@DEFAULT_AUDIO_SOURCE@', 'toggle'])
+        parent.pack_start(audio_card, False, False, 0)
+
+        # --- Brightness card ---
+        if state['bright'] is not None:
+            def set_bright(value):
+                try:
+                    maximum = int((state['bright_dev'] / 'max_brightness').read_text())
+                    (state['bright_dev'] / 'brightness').write_text(str(max(1, round(maximum * value /100))))
+                except OSError:
+                    pass
+            brightness_card = card(tr('brightness'))
+            slider_row(brightness_card, '󰃠', state['bright'], set_bright)
+            parent.pack_start(brightness_card, False, False, 0)
+
+        # --- Bluetooth card ---
+        bt_card = card(tr('bluetooth'))
         arrow = button('\u25be' if expanded['bt'] else '\u25b8', lambda: None, 'flat')
         arrow.connect('clicked', lambda *_: (expanded.update(bt=not expanded['bt']),
             scan_start() if expanded['bt'] and state['bt_powered'] and not scan['active'] else None,
             refresh()))
-        toggle_row(parent, 'Bluetooth', state['bt_powered'],
-                            ['bluetoothctl', 'power', 'off' if state['bt_powered'] else 'on'], extra=arrow)
+        toggle_row(bt_card, tr('bluetooth'), state['bt_powered'],
+                   ['bluetoothctl', 'power', 'off' if state['bt_powered'] else 'on'], extra=arrow)
         if expanded['bt'] and state['bt_powered']:
             for address, name, connected, paired in state['bt_devices']:
                 row = box(False,8)
-                row.pack_start(label(('● ' if connected else '') + name), True, True,0)
+                row.pack_start(label(('● ' if connected else '') + name), True, True, 0)
                 row.pack_end(button(tr('disconnect') if connected else tr('connect'),
                     lambda address=address, connected=connected, paired=paired: operation(
                     ['bluetoothctl', 'disconnect' if connected else 'connect' if paired else 'pair', address],30)),
-                    False, False,0)
-                parent.pack_start(row, True, True,0)
+                    False, False, 0)
+                bt_card.pack_start(row, True, True, 0)
             if scan['active']:
-                parent.pack_start(label(tr('scanning'), 'muted'), False, False,0)
+                bt_card.pack_start(label(tr('scanning'), 'muted'), False, False, 0)
             else:
-                parent.pack_start(button(tr('scan'), scan_start), True, True,0)
-        if state['mic_muted'] is not None:
-            toggle_row(parent, tr('microphone'), not state['mic_muted'],
-                                ['wpctl', 'set-mute', '@DEFAULT_AUDIO_SOURCE@', 'toggle'])
+                bt_card.pack_start(button(tr('scan'), scan_start), True, True, 0)
+        parent.pack_start(bt_card, False, False, 0)
+
+        # --- Wi-Fi card ---
         wifi_present, wifi_on = state['wifi']
         if wifi_present:
-            toggle_row(parent, 'Wi-Fi', wifi_on, ['nmcli', 'radio', 'wifi', 'off' if wifi_on else 'on'])
+            wifi_card = card('Wi-Fi')
+            toggle_row(wifi_card, tr('connected') if wifi_on else tr('disconnected'), wifi_on,
+                       ['nmcli', 'radio', 'wifi', 'off' if wifi_on else 'on'])
+            parent.pack_start(wifi_card, False, False, 0)
 
     container = box(spacing=8)
     body.pack_start(container, False, False,0)
@@ -336,11 +408,13 @@ def run():
         return True
 
     os.environ['LC_ALL'] = 'C'
-    signal.signal(signal.SIGUSR1, lambda *_: GLib.idle_add(root.destroy))
+    signal.signal(signal.SIGUSR1, lambda *_: GLib.idle_add(close))
     subprocess.run(['swaync-client', '--close-panel'], check=False, stdout=subprocess.DEVNULL,
                             stderr=subprocess.DEVNULL)
     grab_popup(root)
+    catcher.show_all()
     root.show_all()
+    watch_focus(close)
     refresh()
     Gtk.main()
     lock.close()

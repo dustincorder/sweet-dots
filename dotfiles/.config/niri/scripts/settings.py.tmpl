@@ -12,6 +12,17 @@ import time
 HOME = Path.home()
 SETTINGS = HOME / '.config/sweet-dots/settings.json'
 TEMPLATES = HOME / '.local/share/sweet-dots/templates'
+
+
+def shell_running():
+    marker = Path(os.environ.get('XDG_RUNTIME_DIR', HOME / '.local/state')) / 'sweet-dots-shell.pid'
+    try:
+        pid = int(marker.read_text().strip())
+        return b'shell-start.sh' in Path(f'/proc/{pid}/cmdline').read_bytes()
+    except (OSError, ValueError):
+        return False
+
+
 FALLBACK_PALETTE = {
     'bg': '#15130e', 'surface': '#26231e', 'hover': '#312e28', 'text': '#f4ede3',
     'muted': '#cfc5b4', 'accent': '#e1c476', 'on_accent': '#2e2300',
@@ -50,6 +61,7 @@ TEXT = {
     'name': ('Настройки Sweet Dots', 'Sweet Dots Settings'), 'language': ('Язык интерфейса', 'Interface language'),
     'ru': ('Русский', 'Русский'), 'en': ('English', 'English'), 'workspaces': ('Рабочие места', 'Workspaces'),
     'clock_date': ('Показывать короткую дату', 'Show short date'), 'apply': ('Применить', 'Apply'),
+    'show_desktop_player': ('Плеер на рабочем столе', 'Player on the desktop'),
     'saved': ('Настройки сохранены', 'Settings saved'), 'ok': ('Панель и Niri обновлены.', 'Dock and Niri updated.'),
     'error': ('Не удалось применить настройки', 'Could not apply settings'), 'height': ('Высота панели', 'Dock height'), 'panel_size': ('Высота панели', 'Panel height'),
     'widget_size': ('Размер виджетов', 'Widget size'), 'position': ('Положение панели', 'Dock position'),
@@ -66,7 +78,46 @@ TEXT = {
     'cancel': ('Отмена', 'Cancel'), 'saving': ('Применение…', 'Applying…'),
     'duplicate_key': ('Эта комбинация уже используется.', 'This key combination is already in use.'),
     'hint': ('Лаунчер приложений: Win+Space', 'App launcher: Win+Space'),
+    'appearance': ('Внешний вид', 'Appearance'), 'display': ('Экран', 'Display'),
+    'animations': ('Анимации интерфейса', 'Interface animations'),
+    'corner_style': ('Скругление углов', 'Corner style'),
+    'sharp': ('Острые', 'Sharp'), 'soft': ('Мягкие', 'Soft'), 'round': ('Круглые', 'Round'),
+    'widget_width': ('Ширина виджетов рабочего стола', 'Desktop widget width'),
+    'compact': ('Узкие', 'Narrow'), 'normal': ('Обычные', 'Normal'), 'wide': ('Широкие', 'Wide'),
+    'toast_seconds': ('Показывать уведомление, сек', 'Notification time, sec'),
+    'desktop_metrics': ('Системные метрики на рабочем столе', 'System metrics on the desktop'),
+    'display_output': ('Монитор', 'Monitor'), 'display_mode': ('Разрешение и частота', 'Resolution and refresh rate'),
+    'display_scale': ('Масштаб интерфейса', 'Interface scale'), 'auto': ('Авто', 'Auto'),
+    'display_hint': ('Режим и масштаб применяются сразу. Если картинка стала неудобной, верни «Авто».',
+                     'Mode and scale apply immediately. If it becomes unusable, set Auto again.'),
+    'no_outputs': ('Список мониторов доступен только внутри сессии Niri.', 'The monitor list is only available inside a Niri session.'),
 }
+
+DISPLAY_SCALES = ('auto', '0.8', '0.9', '1', '1.1', '1.25', '1.5', '1.75', '2')
+CORNER_STYLES = ('sharp', 'soft', 'round')
+WIDGET_WIDTHS = ('compact', 'normal', 'wide')
+MODE_PATTERN = re.compile(r'\d{3,5}x\d{3,5}(@\d{1,3}(\.\d{1,3})?)?')
+OUTPUT_PATTERN = re.compile(r'[A-Za-z0-9_.:\- ]{1,64}')
+
+
+def outputs():
+    """Connected monitors from Niri: name -> {'label', 'modes', 'current'}; empty outside a session."""
+    try:
+        raw = json.loads(subprocess.run(['niri', 'msg', '--json', 'outputs'], capture_output=True,
+                                        text=True, timeout=3, check=True).stdout)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return {}
+    result = {}
+    for name, info in (raw.items() if isinstance(raw, dict) else []):
+        modes = []
+        for mode in info.get('modes', []):
+            text = f"{mode['width']}x{mode['height']}@{mode['refresh_rate'] / 1000:.3f}"
+            if text not in modes:
+                modes.append(text)
+        current = info.get('current_mode')
+        result[name] = {'label': ' '.join(filter(None, (info.get('make'), info.get('model')))) or name,
+                        'modes': modes, 'current': info['modes'][current] if isinstance(current, int) and current < len(info.get('modes', [])) else None}
+    return result
 
 
 def tr(key, lang):
@@ -114,6 +165,15 @@ def read_settings():
         'panel_size': raw.get('panel_size') if raw.get('panel_size') in {'small', 'medium', 'large'} else 'medium',
         'widget_size': raw.get('widget_size') if raw.get('widget_size') in {'small', 'medium', 'large'} else 'medium',
         'position': raw.get('position') if raw.get('position') in {'top', 'bottom'} else 'top',
+        'show_desktop_player': bool(raw.get('show_desktop_player', True)),
+        'desktop_metrics': bool(raw.get('desktop_metrics', True)),
+        'animations': bool(raw.get('animations', True)),
+        'corner_style': raw.get('corner_style') if raw.get('corner_style') in CORNER_STYLES else 'soft',
+        'widget_width': raw.get('widget_width') if raw.get('widget_width') in WIDGET_WIDTHS else 'normal',
+        'toast_seconds': min(20, max(2, raw['toast_seconds'])) if isinstance(raw.get('toast_seconds'), int) and not isinstance(raw.get('toast_seconds'), bool) else 6,
+        'display_output': raw['display_output'] if isinstance(raw.get('display_output'), str) and OUTPUT_PATTERN.fullmatch(raw['display_output']) else '',
+        'display_mode': raw['display_mode'] if isinstance(raw.get('display_mode'), str) and MODE_PATTERN.fullmatch(raw['display_mode']) else 'auto',
+        'display_scale': raw.get('display_scale') if raw.get('display_scale') in DISPLAY_SCALES else 'auto',
         'groups': normalized_groups,
         'shortcuts': shortcuts,
     }
@@ -151,6 +211,20 @@ def screen_size():
 
 def screen_width():
     return screen_size()[0]
+
+
+def output_blocks(prefs):
+    name = str(prefs.get('display_output', '')).strip()
+    mode, scale = prefs.get('display_mode', 'auto'), prefs.get('display_scale', 'auto')
+    if not name or not OUTPUT_PATTERN.fullmatch(name) or (mode == 'auto' and scale == 'auto'):
+        return ''
+    lines = [f'output {json.dumps(name)} {{']
+    if mode != 'auto' and MODE_PATTERN.fullmatch(mode):
+        lines.append(f'    mode {json.dumps(mode)}')
+    if scale in DISPLAY_SCALES and scale != 'auto':
+        lines.append(f'    scale {scale}')
+    lines.append('}')
+    return '\n'.join(lines)
 
 
 def render(template_name, prefs):
@@ -210,11 +284,12 @@ def render(template_name, prefs):
         chr(64) + 'HOME' + chr(64): str(HOME), '@WORKSPACE_DECLARATIONS@': '\n'.join(f'workspace "{i}"' for i in range(1, count + 1)),
         '@WORKSPACE_WIDGET_DEFS@': ',\n  '.join(f'{json.dumps(key)}: {json.dumps(value, ensure_ascii=False)}' for key, value in workspace_defs.items()) + ',', '@WORKSPACE_BINDS@': '\n'.join(keybinds), '@WORKSPACE_LIST@': ', '.join(json.dumps(str(i)) for i in range(1, count + 1)),
         '@CUSTOM_BINDS@': '\n'.join(custom_keybinds),
+        '@OUTPUT_BLOCKS@': output_blocks(prefs),
         '@MODULES_LEFT@': json.dumps(groups['left'], ensure_ascii=False), '@MODULES_CENTER@': json.dumps(groups['center'], ensure_ascii=False),
         '@MODULES_RIGHT@': json.dumps(groups['right'], ensure_ascii=False), '@USER_WIDGET_DEFS@': (',\n  '.join(definitions) + ',') if definitions else '',
         '@PANEL_POSITION@': prefs['position'], '@PANEL_HEIGHT@': str(sizes[prefs['panel_size']]),
-        '@PANEL_MARGIN_TOP@': '7' if prefs['position'] == 'top' else '0',
-        '@PANEL_MARGIN_BOTTOM@': '7' if prefs['position'] == 'bottom' else '0',
+        '@PANEL_MARGIN_TOP@': '8' if prefs['position'] == 'top' else '0',
+        '@PANEL_MARGIN_BOTTOM@': '8' if prefs['position'] == 'top' else '7',
         '@OVERLAY_MARGIN_TOP@': str(sizes[prefs['panel_size']] + 9) if prefs['position'] == 'top' else '0',
         '@OVERLAY_MARGIN_BOTTOM@': str(sizes[prefs['panel_size']] + 9) if prefs['position'] == 'bottom' else '0',
         '@PANEL_FONT_SIZE@': str(font_size), '@PANEL_BUTTON_SIZE@': str(button_size),
@@ -242,10 +317,11 @@ def render(template_name, prefs):
         '@FF_SHELL@': 'оболочка' if lang == 'ru' else 'shell', '@FF_CPU@': 'процессор' if lang == 'ru' else 'cpu',
         '@FF_GPU@': 'графика' if lang == 'ru' else 'graphics', '@FF_MEMORY@': 'память' if lang == 'ru' else 'memory',
         '@FF_DISK@': 'диск' if lang == 'ru' else 'disk',
+        '@FF_KEY_COLOR@': colors['accent'],
     }
     for key, value in values.items():
         text = text.replace(key, value)
-    leftover = re.findall(r'@(HOME|WORKSPACE_[A-Z_]+|PANEL_[A-Z_]+|OVERLAY_[A-Z_]+|MODULES_[A-Z_]+|USER_WIDGET_DEFS|CUSTOM_BINDS|UI_[A-Z_]+|POWER_TOOLTIP|FF_[A-Z_]+|WLO_[A-Z_]+)@', text)
+    leftover = re.findall(r'@(HOME|WORKSPACE_[A-Z_]+|PANEL_[A-Z_]+|OVERLAY_[A-Z_]+|OUTPUT_[A-Z_]+|MODULES_[A-Z_]+|USER_WIDGET_DEFS|CUSTOM_BINDS|UI_[A-Z_]+|POWER_TOOLTIP|FF_[A-Z_]+|WLO_[A-Z_]+)@', text)
     if leftover:
         raise ValueError(f'Unexpanded setting in {template_name}: {leftover[0]}')
     return text
@@ -259,8 +335,8 @@ def patch_widget_scale(prefs):
     text = css.read_text()
     text, _ = re.subn(r'(^\s*font-size:\s*)\d+(px)', rf'\g<1>{font_size}\2', text, count=1, flags=re.M)
     text = re.sub(r'(#custom-workspace-4\s*\{[^}]*?min-width:\s*)\d+px', rf'\g<1>{button_size}px', text, count=1, flags=re.S)
-    power_size = {'small': 15, 'medium': 17, 'large': 20}[prefs['widget_size']]
-    text = re.sub(r'(#custom-power\s*\{[^}]*?font-size:\s*)\d+px', rf'\g<1>{power_size}px', text, count=1, flags=re.S)
+    power_size = {'small': 17, 'medium': 19, 'large': 22}[prefs['widget_size']]
+    text = re.sub(r'(font-size:\s*)\d+px(;\s*/\*\s*icon\s*\*/)', rf'\g<1>{power_size}px\2', text)
     text = re.sub(r'\n?/\* sweet-dots-workspace-limit \*/.*?(?=\n|$)', '', text)
     text = re.sub(r'\n?#workspaces button#niri-workspace-(?:3|4|5)\s*\{[^}]*\}', '', text)
     temporary = css.with_suffix('.css.tmp')
@@ -275,7 +351,16 @@ def apply(prefs):
     prefs.setdefault('panel_size', 'medium')
     prefs.setdefault('widget_size', 'medium')
     prefs.setdefault('position', 'top')
+    prefs.setdefault('show_desktop_player', True)
     prefs.setdefault('clock_date', False)
+    prefs.setdefault('desktop_metrics', True)
+    prefs.setdefault('animations', True)
+    prefs.setdefault('corner_style', 'soft')
+    prefs.setdefault('widget_width', 'normal')
+    prefs.setdefault('toast_seconds', 6)
+    prefs.setdefault('display_output', '')
+    prefs.setdefault('display_mode', 'auto')
+    prefs.setdefault('display_scale', 'auto')
     if prefs.get('language') not in {'ru', 'en'} or prefs.get('workspaces') not in {2, 3, 4}:
         raise ValueError('Проверь язык и количество рабочих мест.')
     rendered = {name: render(name, prefs) for name in TARGETS}
@@ -293,13 +378,23 @@ def apply(prefs):
         temporary = target.with_suffix(target.suffix + '.tmp')
         temporary.write_text(content)
         temporary.replace(target)
+    # Root shells read their own home: mirror the fastfetch config there.
+    # Best effort — a normal user render cannot write /root and skips it.
+    try:
+        root_target = Path('/root/.config/fastfetch/config.jsonc')
+        if root_target.resolve() != TARGETS['fastfetch-config.jsonc.tmpl'].resolve():
+            root_target.parent.mkdir(parents=True, exist_ok=True)
+            root_target.write_text(rendered['fastfetch-config.jsonc.tmpl'])
+    except OSError:
+        pass
     update_rofi_labels(prefs['language'])
     patch_widget_scale(prefs)
     if os.environ.get('NIRI_SOCKET'):
         subprocess.run(['niri', 'msg', 'action', 'load-config-file'], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        subprocess.run(['python3', str(HOME / '.config/niri/scripts/panel.py'), '--reload'], check=False)
-        subprocess.run(['swaync-client', '--reload-config'], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        subprocess.run(['swaync-client', '--reload-css'], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if not shell_running():
+            subprocess.run(['python3', str(HOME / '.config/niri/scripts/panel.py'), '--reload'], check=False)
+            subprocess.run(['swaync-client', '--skip-wait', '--reload-config'], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(['swaync-client', '--skip-wait', '--reload-css'], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return prefs
 
 

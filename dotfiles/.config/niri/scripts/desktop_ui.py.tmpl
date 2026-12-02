@@ -9,9 +9,13 @@ import threading
 import gi
 gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
-from gi.repository import Gdk, GLib, Gtk
+gi.require_version('GdkPixbuf', '2.0')
+from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
 
 THEME = Path.home() / '.config/sweet-dots/theme.json'
+ICONS = Path.home() / '.local/share/sweet-dots/icons.json'
+SETTINGS = Path.home() / '.config/sweet-dots/settings.json'
+_icon_cache = {}
 FALLBACK = dict(bg='#15191c', surface='#202629', hover='#2b3337',
                 text='#e6edf0', muted='#a8b7bf', accent='#72cbd3',
                 on_accent='#00363b', border='#414b50', error='#ffb4ab')
@@ -28,12 +32,29 @@ def palette():
     return colors
 
 
+def corner_scale():
+    try:
+        style_name = json.loads(SETTINGS.read_text()).get('corner_style')
+    except (OSError, ValueError, AttributeError):
+        style_name = None
+    return {'sharp': 0.4, 'round': 1.4}.get(style_name, 1.0)
+
+
+def mix(base, tint, amount):
+    channels = [round(int(base[i:i + 2], 16) * (1 - amount) + int(tint[i:i + 2], 16) * amount) for i in (1, 3, 5)]
+    return '#%02x%02x%02x' % tuple(channels)
+
+
+def rgba(color, alpha):
+    return 'rgba(%d, %d, %d, %s)' % (int(color[1:3], 16), int(color[3:5], 16), int(color[5:7], 16), alpha)
+
+
 def style():
     provider = Gtk.CssProvider()
     previous = None
     def refresh():
         nonlocal previous
-        p = palette()
+        p = dict(palette(), scale=corner_scale())
         if p == previous:
             return True
         css = '''
@@ -43,28 +64,35 @@ def style():
         .sweet-dots .heading { font-size: 23px; font-weight: bold; }
         .sweet-dots .section { font-size: 14px; font-weight: 600; color: %(muted)s; }
         .sweet-dots separator { background: %(border)s; min-height: 1px; border: none; }
-        .sweet-dots .card { background: %(surface)s; border: 1px solid %(border)s; border-radius: 16px; padding: 16px; }
+        .sweet-dots .card { background: %(surface)s; border: 1px solid %(border)s; border-radius: %(r16)dpx; padding: 16px; }
         .sweet-dots button, .sweet-dots entry, .sweet-dots combobox button {
             background-image: none; background-color: %(surface)s; color: %(text)s;
-            border: 1px solid %(border)s; border-radius: 10px; padding: 8px 12px; box-shadow: none;
+            border: 1px solid %(border)s; border-radius: %(r10)dpx; padding: 8px 12px; box-shadow: none;
         }
         .sweet-dots button:hover { background-color: %(hover)s; }
         .sweet-dots button:checked, .sweet-dots .accent { background-color: %(accent)s; color: %(on_accent)s; }
         .sweet-dots button:checked label, .sweet-dots .accent label { color: %(on_accent)s; }
         .sweet-dots button:disabled { opacity: 0.45; }
         .sweet-dots list, .sweet-dots treeview, .sweet-dots viewport { background: %(surface)s; color: %(text)s; }
-        .sweet-dots row { border-radius: 9px; padding: 5px; }
+        .sweet-dots row { border-radius: %(r9)dpx; padding: 5px; }
         .sweet-dots row:selected { background: %(hover)s; }
         .sweet-dots notebook { background: transparent; border: none; }
-        .sweet-dots notebook > stack { background: %(bg)s; border: none; }
+        .sweet-dots notebook > stack { background: transparent; border: none; }
         .sweet-dots notebook header { background: transparent; border: none; }
-        .sweet-dots notebook tab { background-image: none; box-shadow: none; border: none; border-radius: 10px; padding: 10px 18px; margin: 0 4px 12px 0; }
+        .sweet-dots notebook tab { background-image: none; box-shadow: none; border: none; border-radius: %(r10)dpx; padding: 10px 18px; margin: 0 4px 12px 0; }
         .sweet-dots notebook tab:checked { background: %(surface)s; }
         .sweet-dots scale trough { background: %(hover)s; border-radius: 8px; min-height: 6px; }
         .sweet-dots scale highlight { background: %(accent)s; border-radius: 8px; }
         .sweet-dots scale slider { background: %(accent)s; border: none; border-radius: 50%%; }
         .sweet-dots switch { background: %(hover)s; border-radius: 12px; }
         .sweet-dots switch:checked { background: %(accent)s; }
+        .sweet-dots switch:checked slider { background: %(on_accent)s; }
+        .sweet-dots .applet-card { background: %(surface)s; border: 1px solid %(border)s; border-radius: %(r14)dpx; padding: 12px 14px; margin: 2px 0; }
+        .sweet-dots .applet-title { color: %(muted)s; font-weight: 600; font-size: 12px; }
+        .sweet-dots .pill { background: %(hover)s; border-color: transparent; border-radius: 999px; min-width: 34px; min-height: 34px; padding: 0; }
+        .sweet-dots .pill:hover { background: %(accent)s; }
+        .sweet-dots .pill:hover label { color: %(on_accent)s; }
+        .sweet-dots .pill label { color: %(text)s; }
         .sweet-dots .error { color: %(error)s; }
         window.sweet-popup { background: transparent; }
         .sweet-dots selection { background: %(accent)s; color: %(on_accent)s; }
@@ -79,17 +107,41 @@ def style():
         .sweet-dots .flat { background: transparent; border-color: transparent; padding: 2px 6px; }
         .sweet-dots .flat label { color: %(accent)s; }
         .sweet-dots .flat:hover { background: %(hover)s; }
+        .sweet-dots .player-controls { padding: 8px 0 4px 0; }
+        .sweet-dots .player-play { background-color: %(accent)s; color: %(on_accent)s; border: none; border-radius: 22px; min-width: 44px; min-height: 44px; padding: 0; font-size: 20px; }
+        .sweet-dots .player-play label { color: %(on_accent)s; }
+        .sweet-dots .player-play:hover { background-color: %(accent)s; opacity: 0.88; }
+        .sweet-dots .player-step { background: transparent; border-color: transparent; border-radius: 18px; min-width: 36px; min-height: 36px; padding: 0; font-size: 22px; }
+        .sweet-dots .player-step label { color: %(text)s; }
+        .sweet-dots .player-step:hover { background-color: %(hover)s; }
         .sweet-dots .big { font-size: 17px; }
-        .sweet-dots .huge { font-size: 26px; }
+        .sweet-dots .huge { font-size: 30px; }
         .sweet-dots .small { font-size: 11px; }
-        .sweet-dots .pct { font-size: 21px; font-weight: bold; }
-        .sweet-dots .cell { background: %(hover)s; border-radius: 12px; padding: 10px 12px; }
+        .sweet-dots .pct { font-size: 22px; font-weight: 700; }
+        .sweet-dots .dash-title { font-size: 12px; font-weight: 700; color: %(muted)s; }
+        .sweet-dots .dash-icon { color: %(accent)s; font-size: 17px; }
+        .sweet-dots .cell { background: %(inset)s; border: 1px solid %(glass_line)s; border-radius: %(r16)dpx; padding: 10px 12px; }
         .sweet-dots .dw-title { font-size: 13px; font-weight: bold; }
-        .sweet-dots .tl scale trough { min-height: 4px; }
-        .sweet-dots .tl scale slider { min-width: 10px; min-height: 10px; margin: -3px; }
+        .sweet-dots .tl scale trough { min-height: 6px; }
+        .sweet-dots .tl scale slider { min-width: 14px; min-height: 14px; margin: -4px; }
         .sweet-dots progressbar trough { background: %(hover)s; border: none; border-radius: 3px; min-height: 4px; }
         .sweet-dots progressbar progress { background: %(accent)s; border: none; border-radius: 3px; min-height: 4px; }
-        ''' % p
+        window.sweet-popup { animation: popup-in 260ms cubic-bezier(0.2, 0, 0, 1); }
+        @keyframes popup-in { from { opacity: 0; } to { opacity: 1; } }
+        .sweet-popup .card { background: %(glass)s; border: 1px solid %(glass_line)s; border-radius: %(r22)dpx; padding: 14px; }
+        .sweet-popup .applet-card { background: %(inset)s; border: 1px solid %(glass_line)s; border-radius: %(r16)dpx; padding: 14px 16px; margin: 3px 0; }
+        .sweet-popup .applet-title { font-size: 12px; font-weight: 700; letter-spacing: 0; }
+        .sweet-popup scale trough { min-height: 8px; border-radius: 8px; }
+        .sweet-popup scale highlight { border-radius: 8px; }
+        .sweet-popup scale slider { min-width: 18px; min-height: 18px; margin: -6px; }
+        .sweet-popup .pill { min-width: 38px; min-height: 38px; font-size: 17px; transition: background-color 200ms cubic-bezier(0.2, 0, 0, 1); }
+        .sweet-popup button, .sweet-popup row { transition: background-color 200ms cubic-bezier(0.2, 0, 0, 1), color 200ms cubic-bezier(0.2, 0, 0, 1); }
+        .sweet-popup button:hover { background-color: %(inset_hover)s; }
+        .sweet-popup switch { min-width: 46px; min-height: 26px; border-radius: 13px; transition: background-color 220ms cubic-bezier(0.2, 0, 0, 1); }
+        .sweet-popup switch slider { border-radius: 50%%; min-width: 20px; min-height: 20px; margin: 3px; transition: margin 220ms cubic-bezier(0.2, 0, 0, 1); }
+        ''' % dict(p, r9=max(2, round(9 * p['scale'])), r10=max(2, round(10 * p['scale'])), r14=max(3, round(14 * p['scale'])),
+                   r16=max(3, round(16 * p['scale'])), r22=max(4, round(22 * p['scale'])), glass=rgba(mix(p['surface'], p['accent'], 0.12), 0.84), glass_line=rgba(p['accent'], 0.28),
+                   inset=rgba(mix(p['hover'], p['accent'], 0.16), 0.55), inset_hover=rgba(mix(p['hover'], p['accent'], 0.28), 0.9))
         provider.load_from_data(css.encode())
         previous = p
         return True
@@ -125,6 +177,55 @@ def grab_popup(root):
     root.connect('button-press-event', on_button)
 
 
+def focus_left(event):
+    """True when an IPC event means the user moved on from the overlay.
+
+    The event stream replays the whole compositor state on connect
+    (including a closed overview and window updates), and a window title
+    change must not dismiss the overlay either, so only real focus moves
+    count: another window focused, another workspace focused, overview opened.
+    """
+    if 'WindowFocusChanged' in event:
+        return (event['WindowFocusChanged'] or {}).get('id') is not None
+    if 'WorkspaceActivated' in event:
+        return bool((event['WorkspaceActivated'] or {}).get('focused'))
+    if 'OverviewOpenedOrClosed' in event:
+        return bool((event['OverviewOpenedOrClosed'] or {}).get('is_open'))
+    return False
+
+
+def watch_focus(destroy):
+    """Close an overlay when the user acts outside it (Niri IPC stream).
+
+    Runs the compositor event stream in a daemon thread; the first focus or
+    workspace change calls back on the GTK thread. Shared by the media
+    overlay and the volume/Bluetooth controls.
+    """
+    def watch():
+        try:
+            stream = subprocess.Popen(['niri', 'msg', '--json', 'event-stream'],
+                                      stdout=subprocess.PIPE, text=True)
+        except OSError:
+            return
+        try:
+            for line in stream.stdout:
+                try:
+                    event = json.loads(line)
+                except ValueError:
+                    continue
+                if focus_left(event):
+                    GLib.idle_add(destroy)
+                    break
+        finally:
+            stream.terminate()
+            try:
+                stream.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                stream.kill()
+                stream.wait()
+    threading.Thread(target=watch, daemon=True).start()
+
+
 def box(vertical=True, spacing=12, css=None):
     widget = Gtk.Box(orientation=Gtk.Orientation.VERTICAL if vertical else Gtk.Orientation.HORIZONTAL,
                      spacing=spacing)
@@ -139,6 +240,49 @@ def label(text, css=None):
     if css:
         widget.get_style_context().add_class(css)
     return widget
+
+
+def icon_pixbuf(name, size=16, color=None):
+    """Own stroke icon from icons.json as a pixbuf, tinted with the wallpaper palette."""
+    if 'map' not in _icon_cache:
+        try:
+            _icon_cache['map'] = json.loads(ICONS.read_text())
+        except (OSError, ValueError):
+            _icon_cache['map'] = {}
+    shapes = _icon_cache['map']
+    tint = color or palette()['accent']
+    body = shapes.get(name, shapes.get('box', '')).replace('currentColor', tint)
+    svg = ("<svg xmlns='http://www.w3.org/2000/svg' width='%d' height='%d' viewBox='0 0 24 24' fill='none' "
+           "stroke='%s' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'>%s</svg>" % (size, size, tint, body))
+    try:
+        loader = GdkPixbuf.PixbufLoader()
+        loader.write(svg.encode())
+        loader.close()
+        return loader.get_pixbuf()
+    except GLib.Error:
+        return None
+
+
+def icon(name, size=16, color=None):
+    pixbuf = icon_pixbuf(name, size, color)
+    return Gtk.Image.new_from_pixbuf(pixbuf) if pixbuf else Gtk.Image()
+
+
+def icon_button(name, callback, tooltip=None, size=16):
+    widget = Gtk.Button()
+    widget.add(icon(name, size))
+    widget.connect('clicked', lambda *_: callback())
+    if tooltip:
+        widget.set_tooltip_text(tooltip)
+    return widget
+
+
+def tab_label(name, caption):
+    row = box(False, 8)
+    row.pack_start(icon(name, 16), False, False, 0)
+    row.pack_start(caption, False, False, 0)
+    row.show_all()
+    return row
 
 
 def button(text, callback, css=None):

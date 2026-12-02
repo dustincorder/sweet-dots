@@ -24,20 +24,22 @@
   },
   "cpu": {
     "interval": 5,
-    "format": "󰘚 {usage}%",
+    "format": "<span size='large'>󰘚</span> {usage}%",
     "tooltip": true
   },
   "memory": {
     "interval": 10,
-    "format": "󰍛 {percentage}%",
+    "format": "<span size='large'>󰍛</span> {percentage}%",
     "tooltip": true
   },
   "network": {
     "interval": 5,
-    "format-wifi": "󰤨 {signalStrength}%",
+    "format-wifi": "{icon}",
+    "format-icons": ["󰤯", "󰤟", "󰤢", "󰤥", "󰤨"],
     "format-ethernet": "󰈀",
     "format-disconnected": "󰤭",
-    "tooltip-format": "{ifname}: {ipaddr}",
+    "tooltip-format-wifi": "{essid} · {signalStrength}%\n{ipaddr}",
+    "tooltip-format-ethernet": "{ifname}\n{ipaddr}",
     "on-click": "python3 @HOME@/.config/niri/scripts/applets.py toggle",
     "on-click-right": "nm-connection-editor"
   },
@@ -49,7 +51,8 @@
     "on-click-right": "blueman-manager"
   },
   "pulseaudio": {
-    "format": "{icon} {volume}%",
+    "format": "{icon}",
+    "tooltip-format": "{desc} · {volume}%",
     "format-muted": "󰝟",
     "format-icons": {"default": ["󰕿", "󰖀", "󰕾"]},
     "on-click": "python3 @HOME@/.config/niri/scripts/applets.py toggle",
@@ -103,7 +106,7 @@
     "on-click": "@HOME@/.config/niri/scripts/record-toggle.sh"
   },
   "custom/power": {
-    "format": "⏻",
+    "format": "󰐥",
     "tooltip": true,
     "tooltip-format": "@POWER_TOOLTIP@",
     "on-click": "wlogout --protocol layer-shell --layout @HOME@/.config/wlogout/layout --css @HOME@/.config/wlogout/style.css --buttons-per-row 5 --column-spacing 12 --margin-left 24 --margin-right 24 --margin-top @WLO_MARGIN_TB@ --margin-bottom @WLO_MARGIN_TB@"

@@ -1,0 +1,12 @@
+#!/bin/sh
+# Keep the existing desktop available when Quickshell is not installed or fails.
+runtime=${XDG_RUNTIME_DIR:-"$HOME/.local/state"}
+marker="$runtime/sweet-dots-shell.pid"
+if command -v qs >/dev/null 2>&1; then
+    echo "$$" > "$marker"
+    qs -c sweet-dots
+    rm -f "$marker"
+fi
+python3 "$HOME/.config/niri/scripts/panel.py"
+swaync -c "$HOME/.config/niri/swaync/config.json" -s "$HOME/.config/niri/swaync/style.css" &
+exec python3 "$HOME/.config/niri/scripts/desktop-widgets.py"

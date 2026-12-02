@@ -14,10 +14,114 @@ HOME = Path.home()
 def running():
     result = subprocess.run(['pgrep', '-u', str(os.getuid()), '-x', 'waybar'],
                             capture_output=True, text=True, check=False)
-    return [int(pid) for pid in result.stdout.split()]
+    return [int(pid) for pid in (result.stdout or '').split()]
+
+
+def process_environ(pid):
+    try:
+        with open(f'/proc/{pid}/environ', 'rb') as handle:
+            return handle.read().split(b'\0')
+    except OSError:
+        return []
+
+
+def same_session(pid):
+    """True when pid belongs to this Wayland session or cannot be told apart.
+
+    A process bound to another WAYLAND_DISPLAY/NIRI_SOCKET is a leftover
+    from a previous TTY login whose compositor is gone; it must not block
+    the new session. When in doubt, return True and leave it alone.
+    """
+    entries = process_environ(pid)
+
+    def value(key):
+        prefix = key.encode() + b'='
+        for entry in entries:
+            if entry.startswith(prefix):
+                return entry[len(prefix):].decode(errors='replace')
+        return None
+
+    for key in ('WAYLAND_DISPLAY', 'NIRI_SOCKET'):
+        current, other = os.environ.get(key), value(key)
+        if current and other and current != other:
+            return False
+    return True
+
+
+def terminate(pids, grace=3.0):
+    for pid in pids:
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except (ProcessLookupError, PermissionError):
+            pass
+    deadline = time.monotonic() + grace
+    pending = set(pids)
+    while pending and time.monotonic() < deadline:
+        pending = {pid for pid in pending if os.path.exists(f'/proc/{pid}')}
+        if pending:
+            time.sleep(0.2)
+    for pid in pending:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+
+
+def defunct_waybar():
+    """Waybar processes stuck as zombies (dead parent never reaped them).
+
+    A defunct panel still owns its layer surface, so the clock's on-click
+    stops responding; reap or clear them before a restart.
+    """
+    zombies = []
+    for entry in Path('/proc').iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            if (entry / 'comm').read_text().strip() != 'waybar':
+                continue
+            state = (entry / 'stat').read_text().rsplit(')', 1)[1].split()[0]
+        except (OSError, IndexError):
+            continue
+        if state == 'Z':
+            zombies.append(int(entry.name))
+    return zombies
+
+
+def reap_waybar_zombies():
+    for pid in defunct_waybar():
+        try:
+            os.waitpid(pid, os.WNOHANG)
+        except (ChildProcessError, OSError):
+            # Not our child: init will collect it, nothing else to do.
+            pass
+
+
+def cleanup_stale():
+    """Drop Waybar/supervisor leftovers from dead sessions on other TTYs.
+
+    They hold $XDG_RUNTIME_DIR sockets and the supervisor lock, which used
+    to hang the new login on a black screen with no panel.
+    """
+    own = os.getpid()
+    result = subprocess.run(['pgrep', '-u', str(os.getuid()), '-f', 'panel.py --supervise'],
+                            capture_output=True, text=True, check=False)
+    stale_supervisors = [int(pid) for pid in (result.stdout or '').split()
+                         if pid.isdigit() and int(pid) != own
+                         and not same_session(int(pid))]
+    if stale_supervisors:
+        terminate(stale_supervisors)
+    stale_bars = [pid for pid in running() if not same_session(pid)]
+    if stale_bars:
+        terminate(stale_bars)
 
 
 def supervise():
+    # Reap dead-session leftovers BEFORE the lock: a stale supervisor on
+    # another TTY holds this lock, and waiting on it hung the new login.
+    # Same-session processes are never touched here (see same_session).
+    cleanup_stale()
+    reap_waybar_zombies()
     state = Path(os.environ.get('XDG_STATE_HOME', HOME / '.local/state')) / 'sweet-dots'
     state.mkdir(parents=True, exist_ok=True)
     runtime = Path(os.environ.get('XDG_RUNTIME_DIR', state))
@@ -31,9 +135,14 @@ def supervise():
         if os.environ.get('NIRI_SOCKET'):
             for applet in ('nm-applet', 'blueman-applet', 'blueman-tray'):
                 subprocess.run(['pkill', '-u', str(os.getuid()), '-x', applet], check=False)
-        # An existing unsupervised panel is adopted without killing it.
-        while running():
-            time.sleep(1)
+        # A same-session duplicate (autostart vs settings race) exits on its
+        # own; wait briefly, then reap it instead of hanging without a panel.
+        deadline = time.monotonic() + 5.0
+        while running() and time.monotonic() < deadline:
+            time.sleep(0.5)
+        leftovers = running()
+        if leftovers:
+            terminate(leftovers)
         failures = 0
         with (state / 'waybar.log').open('a', buffering=1) as log:
             while failures < 3:
@@ -58,7 +167,10 @@ def main():
         supervise()
         return
     if '--reload' in sys.argv:
+        reap_waybar_zombies()
         for pid in running():
+            if not same_session(pid):
+                continue
             try:
                 os.kill(pid, signal.SIGUSR2)
             except ProcessLookupError:

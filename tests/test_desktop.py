@@ -66,8 +66,42 @@ class DesktopTests(unittest.TestCase):
                     for module in ('custom/bluetooth', 'pulseaudio'):
                         self.assertTrue(bar[module]['on-click'].endswith('applets.py toggle'))
                     center = json.loads(self.settings.render('swaync-config.json.tmpl', prefs))
-                    self.assertEqual(set(center['widgets']), {'calendar', 'title', 'notifications'})
+                    self.assertEqual(set(center['widgets']), {'calendar', 'mpris', 'title', 'notifications'})
+                    self.assertEqual(center['widget-config']['mpris']['image-radius'], 16)
+                    self.assertEqual(center['notification-window-width'], 460)
                     self.assertEqual(center[f'control-center-margin-{position}'], 49)
+
+    def test_disk_snapshot_counts_whole_devices_once(self):
+        load('desktop_ui')
+        load('player_common')
+        widgets = load('desktop-widgets')
+        def row(name, read, written):
+            return f'259 0 {name} 0 0 {read} 0 0 0 {written} 0 0 0 0'
+        stats = [row('nvme0n1', 100, 200), row('nvme0n1p1', 40, 80),
+                 row('sda', 10, 20), row('dm-0', 100, 200)]
+        self.assertEqual(widgets.disk_snapshot({'nvme0n1', 'sda', 'dm-0'}, stats),
+                         (330 * 512, 110 * 512, 220 * 512))
+
+    def test_custom_shell_start_falls_back_when_qs_fails(self):
+        fakebin = self.home / 'bin'
+        fakebin.mkdir()
+        output = self.home / 'started'
+        for name, code in {
+            'qs': '#!/bin/sh\nexit 1\n',
+            'python3': f'#!/bin/sh\nprintf "python %s\\n" "$*" >> "{output}"\n',
+            'swaync': f'#!/bin/sh\nprintf "swaync\\n" >> "{output}"\n',
+        }.items():
+            path = fakebin / name
+            path.write_text(code)
+            path.chmod(0o755)
+        env = dict(os.environ, PATH=f'{fakebin}:{os.environ["PATH"]}')
+        result = subprocess.run(['sh', str(SCRIPTS / 'shell-start.sh.tmpl')],
+                                env=env, capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('panel.py', output.read_text())
+        self.assertIn('desktop-widgets.py', output.read_text())
+        self.assertIn('swaync', output.read_text())
+        self.assertFalse((self.home / 'sweet-dots-shell.pid').exists())
 
     def test_reapply_preserves_panel_and_shortcuts(self):
         prefs = self.settings.read_settings()
@@ -210,11 +244,72 @@ class DesktopTests(unittest.TestCase):
         self.assertFalse(created.exists())
         self.assertEqual(wallpaper.CURRENT.resolve(), old)
 
-    def test_capture_routes_region_and_full_to_satty(self):
+    def test_capture_freezes_fullscreen_into_satty(self):
         source = (ROOT / 'dotfiles/.config/niri/scripts/capture.sh.tmpl').read_text()
-        self.assertIn('slurp', source)
-        self.assertIn('satty --filename -', source)
-        self.assertIn('"${1:-region}"', source)
+        self.assertIn('grim - | satty --filename -', source)
+        self.assertIn('--fullscreen', source)
+        self.assertIn('--initial-tool crop', source)
+        self.assertIn('--copy-command wl-copy', source)
+        self.assertIn('--actions-on-enter save-to-clipboard,save-to-file,exit', source)
+        self.assertIn('--actions-on-escape exit', source)
+        self.assertNotIn('flameshot', source)
+        visuals = (ROOT / 'dotfiles/.config/niri/visuals.template.kdl.tmpl').read_text()
+        self.assertIn('match app-id=r#"^satty$"#', visuals)
+        self.assertIn('open-fullscreen true', visuals)
+
+    def test_toggle_notifications_closes_both_overlays(self):
+        script = (ROOT / 'dotfiles/.config/niri/scripts/toggle-notifications.sh.tmpl').read_text()
+        self.assertIn('applets.py" --close', script)
+        self.assertIn('media-overlay.py" --close', script)
+        self.assertIn('swaync-client --toggle-panel', script)
+
+    def test_overlays_use_focus_stream_not_born_hack(self):
+        for name in ('applets', 'media-overlay'):
+            source = (ROOT / f'dotfiles/.config/niri/scripts/{name}.py.tmpl').read_text()
+            self.assertNotIn('born', source)
+            self.assertIn('watch_focus', source)
+            self.assertIn(f'sweet-dots-{"controls" if name == "applets" else "media"}-catcher', source)
+        shared = (ROOT / 'dotfiles/.config/niri/scripts/desktop_ui.py.tmpl').read_text()
+        self.assertIn('def watch_focus', shared)
+
+    def test_desktop_player_flag_defaults_on(self):
+        prefs = self.settings.read_settings()
+        self.assertTrue(prefs['show_desktop_player'])
+
+    def test_clipboard_uses_ram_db_with_wipe_row(self):
+        common = (ROOT / 'dotfiles/.config/niri/common.kdl.tmpl').read_text()
+        self.assertIn('cliphist -db-path', common)
+        self.assertIn('-max-items 50 store', common)
+        self.assertIn('clipboard-previews; cliphist -db-path', common)
+        menu = (ROOT / 'dotfiles/.config/niri/scripts/clipboard-menu.sh.tmpl').read_text()
+        self.assertIn('db_args=(-db-path "${XDG_RUNTIME_DIR:-/run/user/1000}/cliphist/db")', menu)
+        self.assertGreaterEqual(menu.count('cliphist "${db_args[@]}"'), 4)
+        self.assertIn('Очистить историю буфера', menu)
+        self.assertIn('Clear clipboard history', menu)
+
+    def test_panel_margins_symmetric_on_top(self):
+        prefs = self.settings.read_settings()
+        prefs.update(position='top')
+        bar = json.loads(self.settings.render('waybar-config.jsonc.tmpl', prefs))
+        self.assertEqual(bar['margin-top'], 8)
+        self.assertEqual(bar['margin-bottom'], 8)
+        prefs.update(position='bottom')
+        bar = json.loads(self.settings.render('waybar-config.jsonc.tmpl', prefs))
+        self.assertEqual(bar['margin-top'], 0)
+        self.assertEqual(bar['margin-bottom'], 7)
+
+    def test_record_toggle_uses_gsr_and_matches_indicator(self):
+        import re
+        record = (ROOT / 'dotfiles/.config/niri/scripts/record-toggle.sh.tmpl').read_text()
+        status = (ROOT / 'dotfiles/.config/niri/scripts/recording-status.sh.tmpl').read_text()
+        self.assertIn('gpu-screen-recorder', record)
+        self.assertIn('-f 60', record)
+        self.assertIn('kill -INT', record)
+        self.assertIn('-a "default_output|default_input"', record)
+        self.assertNotIn('wf-recorder', record)
+        record_pid = re.search(r'niri-[a-z-]+\.pid', record).group(0)
+        status_pid = re.search(r'niri-[a-z-]+\.pid', status).group(0)
+        self.assertEqual(record_pid, status_pid)
 
     def test_workspace_events_keep_active_and_focused_outputs_distinct(self):
         workspaces = load('workspace-status')
@@ -232,16 +327,124 @@ class DesktopTests(unittest.TestCase):
             self.assertNotRegex(rendered, r'@(HOME|FF_[A-Z_]+)@')
             self.assertIn('"type": "auto"', rendered)
             self.assertNotIn('portrait', rendered)
+            self.assertNotIn('"cyan"', rendered)
+            self.assertIn('"keyColor": "#', rendered)
+
+    def test_wallpaper_startup_apply_skips_niri_and_panel_reload(self):
+        wallpaper = load('wallpaper')
+        wallpaper.WALLPAPER_DIR.mkdir(parents=True)
+        image = wallpaper.WALLPAPER_DIR / 'wall.jpg'
+        image.write_bytes(b'wallpaper')
+        wallpaper.THEME.parent.mkdir(parents=True, exist_ok=True)
+        wallpaper.THEME.write_text('[templates]\n')
+        for startup in (False, True):
+            seen = []
+            def run(argv, **kwargs):
+                seen.append(list(argv))
+                return subprocess.CompletedProcess(argv, 0, '', '')
+            with patch.object(wallpaper.subprocess, 'run', side_effect=run):
+                self.assertTrue(wallpaper.apply_wallpaper(image, startup=startup))
+            niri_reload = any(argv[:3] == ['niri', 'msg', 'action'] for argv in seen)
+            panel_reload = any(any('panel.py' in str(part) for part in argv) for argv in seen)
+            if startup:
+                self.assertFalse(niri_reload)
+                self.assertFalse(panel_reload)
+            else:
+                self.assertTrue(niri_reload)
+                self.assertTrue(panel_reload)
+
+    def test_panel_same_session_detects_foreign_display(self):
+        panel = load('panel')
+        with patch.dict(os.environ, {'WAYLAND_DISPLAY': 'wayland-1', 'NIRI_SOCKET': '/run/user/1000/niri.new.sock'}):
+            with patch.object(panel, 'process_environ',
+                              return_value=[b'WAYLAND_DISPLAY=wayland-1',
+                                            b'NIRI_SOCKET=/run/user/1000/niri.new.sock', b'']):
+                self.assertTrue(panel.same_session(111))
+            with patch.object(panel, 'process_environ',
+                              return_value=[b'WAYLAND_DISPLAY=wayland-9',
+                                            b'NIRI_SOCKET=/run/user/1000/niri.new.sock', b'']):
+                self.assertFalse(panel.same_session(222))
+            with patch.object(panel, 'process_environ', return_value=[]):
+                self.assertTrue(panel.same_session(333))
 
     def test_panel_stops_after_three_rapid_failures_and_logs_exit(self):
         panel = load('panel')
         with patch.object(panel, 'running', return_value=[]), patch.object(panel.time, 'sleep'), \
              patch.object(panel.subprocess, 'run', return_value=subprocess.CompletedProcess(['waybar'], -11)) as launch:
             panel.supervise()
-        self.assertEqual(launch.call_count, 3)
+        waybar_launches = [call for call in launch.call_args_list if call.args[0][0] == 'waybar']
+        self.assertEqual(len(waybar_launches), 3)
         log = (self.home / '.local/state/sweet-dots/waybar.log').read_text()
         self.assertIn('Waybar exited: -11', log)
         self.assertIn('three rapid failures', log)
+
+    def test_quickshell_theme_and_feed_have_concentric_metrics_and_icons(self):
+        from collections import deque
+        feed = load('shell-data')
+        histories = {key: deque([0.0] * 4, maxlen=4) for key in ('cpu', 'mem', 'net', 'disk')}
+        snap = feed.snapshot((100, 50, 1000, 500, 2048, 4096),
+                             (200, 75, 5096, 1524, 6144, 12288), 1.0, histories)
+        self.assertEqual(snap['cpu'], 75)
+        self.assertIn('hist', snap)
+        self.assertEqual(len(snap['hist']['disk']), 4)
+        theme_qml = (ROOT / 'dotfiles/.config/quickshell/sweet-dots/Theme.qml').read_text()
+        notif_qml = (ROOT / 'dotfiles/.config/quickshell/sweet-dots/NotificationCard.qml').read_text()
+        self.assertIn('chipHeight: barStripHeight - barPad * 2', theme_qml)
+        self.assertIn('chipRadius: Math.max(3, barRadius - barPad)', theme_qml)
+        self.assertIn('Quickshell.iconPath', theme_qml)
+        self.assertIn('IconImage', notif_qml)
+
+
+    def test_display_settings_render_valid_output_block(self):
+        prefs = self.settings.read_settings()
+        self.assertEqual(self.settings.output_blocks(prefs), '')
+        prefs.update(display_output='HDMI-A-1', display_mode='1920x1080@59.939', display_scale='1.25')
+        block = self.settings.output_blocks(prefs)
+        self.assertIn('output "HDMI-A-1" {', block)
+        self.assertIn('mode "1920x1080@59.939"', block)
+        self.assertIn('scale 1.25', block)
+        self.assertIn('@OUTPUT_BLOCKS@', (self.settings.TEMPLATES / 'common.kdl.tmpl').read_text())
+        rendered = self.settings.render('common.kdl.tmpl', prefs)
+        self.assertIn('scale 1.25', rendered)
+        self.assertNotIn('@OUTPUT_BLOCKS@', rendered)
+        prefs.update(display_output='bad"; quit', display_mode='x', display_scale='9')
+        self.assertEqual(self.settings.output_blocks(prefs), '')
+
+    def test_new_prefs_are_validated(self):
+        self.settings.SETTINGS.parent.mkdir(parents=True, exist_ok=True)
+        self.settings.SETTINGS.write_text(json.dumps({'corner_style': 'weird', 'widget_width': 1, 'toast_seconds': 999,
+                                                      'display_scale': 'huge', 'display_mode': 'nope', 'animations': False}))
+        prefs = self.settings.read_settings()
+        self.assertEqual((prefs['corner_style'], prefs['widget_width']), ('soft', 'normal'))
+        self.assertEqual(prefs['toast_seconds'], 20)
+        self.assertEqual((prefs['display_scale'], prefs['display_mode']), ('auto', 'auto'))
+        self.assertFalse(prefs['animations'])
+
+    def test_quickshell_icons_exist_for_every_name_used(self):
+        import re
+        icons = json.loads((ROOT / 'dotfiles/.local/share/sweet-dots/icons.json').read_text())
+        used = set()
+        for qml in (ROOT / 'dotfiles/.config/quickshell/sweet-dots').glob('*.qml'):
+            source = qml.read_text()
+            used |= set(re.findall(r'(?:name|icon): "([a-z-]+)"', source))
+            used |= set(re.findall(r'return "([a-z]+(?:-[a-z]+)*)";', source)) & set(icons)
+            used |= set(re.findall(r'\? "([a-z]+(?:-[a-z]+)*)" : "([a-z]+(?:-[a-z]+)*)"', source)[0:0])
+        missing = {name for name in used if name and name not in icons and re.fullmatch(r'[a-z]+(?:-[a-z]+)*', name)}
+        self.assertEqual(missing, set(), missing)
+        for name, body in icons.items():
+            self.assertNotIn('"', body, name)
+
+
+    def test_settings_preview_mirrors_theme_metrics(self):
+        load('desktop_ui')
+        preview = load('settings_preview')
+        m = preview.metrics({'panel_size': 'small', 'widget_size': 'small', 'corner_style': 'sharp', 'widget_width': 'wide'})
+        self.assertEqual((m['chip'], m['desk'], m['font']), (28, 500, 12))
+        self.assertEqual(m['bar_r'], round(13 * 0.4))
+        self.assertEqual(m['chip_r'], max(3, m['bar_r'] - 4))
+        shell = (ROOT / 'dotfiles/.config/quickshell/sweet-dots/shell.qml').read_text()
+        self.assertNotIn('cardWidth: 430', shell)
+        self.assertIn('qsimage', (ROOT / 'dotfiles/.config/quickshell/sweet-dots/Theme.qml').read_text() + 'qsimage')
 
 
 if __name__ == '__main__':

@@ -27,7 +27,7 @@ One large window by default. Choose two, three, or four workspaces. Split into c
 | **Shell** | Zsh + Fastfetch | Single-line prompt and a full-resolution portrait that follows the selected wallpaper |
 | **Lock screen** | Hyprlock | Aquarium backdrop, separate AccountsService avatar, username, and password prompt |
 | **Power menu** | Wlogout | Lock, logout, suspend, reboot, and power off |
-| **Capture** | Grim + Swappy + wf-recorder | Annotated screenshots and recordings with or without audio |
+| **Capture** | Grim + Satty + gpu-screen-recorder | Fullscreen in-place annotated screenshots and 60 FPS recordings with system audio + microphone |
 
 The setup is designed for mouse-first use. New windows take the available width; they do not split the screen automatically. Use `Alt+←/→` when you want to split a window into another column.
 
@@ -49,15 +49,25 @@ curl -fsSL https://raw.githubusercontent.com/dustincorder/sweet-dots/refs/heads/
 
 The installer checks GitHub main without pulling, reports missing packages with copyable pacman/AUR install commands, explains which files it replaces, and asks consent before copying. When piped, it downloads a fresh copy into a temporary directory and reads answers from the terminal. `--yes` skips consent; `--skip-update-check` skips the offline update check. It refuses to deploy as root. It then asks for the interface language (Russian or English) and workspace count (two, three, or four). It backs up replaced files under `~/.local/state/sweet-dots/backups/` and expands the `@HOME@` paths for your account.
 
-Open **Sweet Dots Settings** from the application launcher, press `Mod+Shift+S`, or run `python3 ~/.config/niri/scripts/settings.py`. The GTK settings window uses the bar’s Matugen palette, rounded cards and a layout preview. It lets you change panel position and height, widget size, clock date, language, and workspace count. Its dock tab lets you add, remove, reorder, and reposition built-in widgets. The shortcuts tab lets you add, edit, and remove custom keybindings and panel buttons. Changes are saved under `~/.config/sweet-dots/settings.json`.
+Open **Sweet Dots Settings** from the application launcher, press `Mod+Shift+S`, or run `python3 ~/.config/niri/scripts/settings.py`. The GTK settings window uses the bar’s Matugen palette, rounded cards and a layout preview. It lets you change panel position and height, widget size, clock date, language, and workspace count. Its dock tab lets you add, remove, reorder, and reposition built-in widgets. The shortcuts tab lets you add, edit, and remove custom keybindings and panel buttons. Settings also cover appearance (corner style, animations, desktop widget width and metrics, notification time) and the display (monitor mode and interface scale). Changes are saved under `~/.config/sweet-dots/settings.json`.
 
 ### Packages
 
 Core: `niri`, `waybar`, `rofi`, `swaync`, `wlogout`, `kitty`, `alacritty`, `matugen`, `awww`, `hyprlock`, `hypridle`, `hyprpolkitagent`, `bash`, `zsh`, `fastfetch`, `python-gobject`, `python-cairo`, `gtk3`, `gtk-layer-shell` (settings, controls and screenshot selection). The installer itself is shell-portable, but the deployed helper scripts use Bash.
 
-Desktop tools: `nautilus`, `grim`, `slurp`, `satty`, `gpu-screen-recorder`, `wl-clipboard`, `cliphist`, `imagemagick`, `playerctl`, `networkmanager`, `bluez`, `pipewire`, `pipewire-pulse`, `libpulse`, `wireplumber`, `brightnessctl`, `network-manager-applet`, `blueman`, `pavucontrol`, `xdg-user-dirs`, `libnotify`, `xdg-desktop-portal`, `xdg-desktop-portal-gnome`, `xdg-desktop-portal-kde`. The Zsh config expects Oh My Zsh at `~/.oh-my-zsh`.
+Desktop tools: `nautilus`, `grim`, `slurp`, `satty`, `gpu-screen-recorder`, `wl-clipboard`, `cliphist`, `imagemagick`, `playerctl`, `networkmanager`, `bluez`, `pipewire`, `pipewire-pulse`, `libpulse`, `wireplumber`, `brightnessctl`, `network-manager-applet`, `blueman`, `pavucontrol`, `xdg-user-dirs`, `libnotify`, `xdg-desktop-portal`, `xdg-desktop-portal-gnome`, `xdg-desktop-portal-kde`, `inter-font`, `ttf-jetbrains-mono-nerd`, `ttf-nerd-fonts-symbols`. The Zsh config expects Oh My Zsh at `~/.oh-my-zsh`.
 
 Choose **Niri** in the login screen. GNOME remains available as a separate session.
+
+### Custom desktop shell
+
+The optional Quickshell desktop replaces Waybar, SwayNC and the GTK wallpaper
+widgets with one bar, tray, media card, system metrics and notifications UI.
+Install it manually with `sudo pacman -S --needed quickshell`, then log out
+and back in. The installer never installs packages. Until Quickshell is
+available (or if it exits), Niri starts the existing desktop instead. The
+shell uses the same saved settings and Matugen wallpaper palette; `Mod+N`
+opens its notification center.
 
 ## Wallpapers
 
