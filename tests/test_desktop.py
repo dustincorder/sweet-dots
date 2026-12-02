@@ -140,6 +140,34 @@ class DesktopTests(unittest.TestCase):
                 self.assertEqual(len(bar['group/workspaces']['modules']), 2)
                 self.assertTrue((home / '.config/niri/config.kdl').exists())
 
+    def test_install_reports_missing_packages_without_installing(self):
+        fakebin = self.home / 'fakebin'
+        fakebin.mkdir()
+        pacman_log = self.home / 'pacman.log'
+        fake_pacman = fakebin / 'pacman'
+        fake_pacman.write_text(
+            '#!/bin/sh\n'
+            'printf "%s\\n" "$*" >> "$PACMAN_LOG"\n'
+            'case "$1" in\n'
+            '  -Qq) exit 1 ;;\n'
+            '  -Si) shift; for package do [ "$package" = matugen ] || printf "Name             : %s\\n" "$package"; done ;;\n'
+            'esac\n'
+            'exit 1\n'
+        )
+        fake_pacman.chmod(0o755)
+        environment = dict(os.environ)
+        environment['PATH'] = f'{fakebin}:{environment["PATH"]}'
+        environment['PACMAN_LOG'] = str(pacman_log)
+        result = subprocess.run(['sh', str(ROOT / 'install.sh'), '--yes', '--skip-update-check'],
+                                input='en\n2\n', text=True, capture_output=True,
+                                check=False, env=environment)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('Missing packages', result.stdout)
+        self.assertIn('sudo pacman -S --needed', result.stdout)
+        self.assertIn('matugen', result.stdout)
+        self.assertIn('Continuing without installing packages', result.stdout)
+        self.assertNotIn('\n-S ', '\n' + pacman_log.read_text())
+
     def test_real_install_and_reinstall_in_isolated_home(self):
         result = subprocess.run(['bash', str(ROOT / 'install.sh'), '--yes', '--skip-update-check'],
                                 input='en\n3\n', text=True, capture_output=True, check=False)

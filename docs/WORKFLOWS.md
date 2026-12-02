@@ -15,8 +15,9 @@ still require Bash at runtime:
 curl -fsSL https://raw.githubusercontent.com/dustincorder/sweet-dots/refs/heads/main/install.sh | bash
 ```
 
-Checks GitHub main (8-second timeout; no automatic pull), explains overwrites
-and asks consent. `--yes` skips consent; `--skip-update-check` is for offline
+Checks GitHub main (8-second timeout; no automatic pull), reports missing
+packages with copyable pacman/AUR commands without installing them, explains
+overwrites and asks consent. `--yes` skips consent; `--skip-update-check` is for offline
 installs. Refuses root deployment: use the target user. Backs up replaced files under `$HOME/.local/state/sweet-dots/backups/<ts>/`,
 copies `dotfiles/` (expanding `@HOME@` only), seeds
 `$HOME/.local/share/sweet-dots/templates/`, runs

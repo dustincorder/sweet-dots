@@ -70,6 +70,50 @@ fi
 if ! command -v bash >/dev/null 2>&1; then
   printf 'Warning: desktop helper scripts require Bash at runtime / Внимание: скриптам рабочего стола нужен Bash.\n' >&2
 fi
+if command -v pacman >/dev/null 2>&1; then
+  set -- \
+    niri waybar rofi swaync wlogout kitty alacritty matugen awww hyprlock hypridle hyprpolkitagent \
+    bash zsh fastfetch python-gobject python-cairo gtk3 gtk-layer-shell \
+    nautilus grim slurp satty gpu-screen-recorder wl-clipboard cliphist imagemagick playerctl \
+    networkmanager bluez pipewire pipewire-pulse libpulse wireplumber brightnessctl \
+    network-manager-applet blueman pavucontrol xdg-user-dirs libnotify \
+    xdg-desktop-portal xdg-desktop-portal-gnome xdg-desktop-portal-kde
+  installed_names="$(LC_ALL=C pacman -Qq "$@" 2>/dev/null)" || true
+  repo_names="$(LC_ALL=C pacman -Si "$@" 2>/dev/null | awk '/^Name/ {print $3}')" || true
+  missing_repo=''
+  missing_aur=''
+  for package do
+    if printf '%s\n' "$installed_names" | grep -qx "$package"; then
+      continue
+    fi
+    if printf '%s\n' "$repo_names" | grep -qx "$package"; then
+      missing_repo="$missing_repo $package"
+    else
+      missing_aur="$missing_aur $package"
+    fi
+  done
+  if [ -z "$missing_repo$missing_aur" ]; then
+    printf 'All required packages are installed / Все нужные пакеты установлены.\n'
+  else
+    printf 'Missing packages / Не хватает пакетов:%s%s\n' "$missing_repo" "$missing_aur"
+    if [ -n "$missing_repo" ]; then
+      printf 'Install with / Поставь через:\n  sudo pacman -S --needed%s\n' "$missing_repo"
+    fi
+    if [ -n "$missing_aur" ]; then
+      printf 'Not in pacman repositories / Нет в репозиториях pacman:%s\n' "$missing_aur"
+      if command -v yay >/dev/null 2>&1; then
+        printf 'Install with / Поставь через:\n  yay -S%s\n' "$missing_aur"
+      elif command -v paru >/dev/null 2>&1; then
+        printf 'Install with / Поставь через:\n  paru -S%s\n' "$missing_aur"
+      else
+        printf 'Install them with your AUR helper / Поставь их через свой AUR helper.\n'
+      fi
+    fi
+    printf 'Continuing without installing packages / Продолжаю без установки пакетов.\n'
+  fi
+else
+  printf 'Package check skipped: pacman not found / Проверка пакетов пропущена: pacman не найден.\n'
+fi
 if $check_updates && [ "${SWEET_DOTS_BOOTSTRAPPED:-0}" = 1 ]; then
   printf 'Using a fresh GitHub main copy / Используется свежая копия GitHub main.\n'
 elif $check_updates && command -v git >/dev/null && command -v timeout >/dev/null; then
