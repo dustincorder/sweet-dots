@@ -41,13 +41,19 @@ cd sweet-dots
 ./install.sh
 ```
 
-The installer checks GitHub main without pulling, explains which files it replaces, and asks consent before copying. `--yes` skips consent; `--skip-update-check` skips the offline update check. It refuses to deploy as root. It then asks for the interface language (Russian or English) and workspace count (two, three, or four). It backs up replaced files under `~/.local/state/sweet-dots/backups/` and expands the `@HOME@` paths for your account.
+Or install the current GitHub main copy directly. The installer is portable `sh`, so piping into `sh`, `bash`, or `zsh` all work:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/dustincorder/sweet-dots/refs/heads/main/install.sh | bash
+```
+
+The installer checks GitHub main without pulling, explains which files it replaces, and asks consent before copying. When piped, it downloads a fresh copy into a temporary directory and reads answers from the terminal. `--yes` skips consent; `--skip-update-check` skips the offline update check. It refuses to deploy as root. It then asks for the interface language (Russian or English) and workspace count (two, three, or four). It backs up replaced files under `~/.local/state/sweet-dots/backups/` and expands the `@HOME@` paths for your account.
 
 Open **Sweet Dots Settings** from the application launcher, press `Mod+Shift+S`, or run `python3 ~/.config/niri/scripts/settings.py`. The GTK settings window uses the bar’s Matugen palette, rounded cards and a layout preview. It lets you change panel position and height, widget size, clock date, language, and workspace count. Its dock tab lets you add, remove, reorder, and reposition built-in widgets. The shortcuts tab lets you add, edit, and remove custom keybindings and panel buttons. Changes are saved under `~/.config/sweet-dots/settings.json`.
 
 ### Packages
 
-Core: `niri`, `waybar`, `rofi-wayland`, `swaync`, `wlogout`, `kitty`, `alacritty`, `matugen`, `awww`, `hyprlock`, `hypridle`, `hyprpolkitagent`, `zsh`, `fastfetch`, `python-gobject`, `python-cairo`, `gtk3`, `gtk-layer-shell` (settings, controls and screenshot selection).
+Core: `niri`, `waybar`, `rofi-wayland`, `swaync`, `wlogout`, `kitty`, `alacritty`, `matugen`, `awww`, `hyprlock`, `hypridle`, `hyprpolkitagent`, `bash`, `zsh`, `fastfetch`, `python-gobject`, `python-cairo`, `gtk3`, `gtk-layer-shell` (settings, controls and screenshot selection). The installer itself is shell-portable, but the deployed helper scripts use Bash.
 
 Desktop tools: `nautilus`, `grim`, `slurp`, `satty`, `wf-recorder`, `wl-clipboard`, `cliphist`, `imagemagick`, `playerctl`, `networkmanager`, `bluez`, `pipewire`, `pipewire-pulse`, `libpulse`, `wireplumber`, `brightnessctl`, `network-manager-applet`, `blueman`, `pavucontrol`. The Zsh config expects Oh My Zsh at `~/.oh-my-zsh`.
 

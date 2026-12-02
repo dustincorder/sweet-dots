@@ -6,6 +6,7 @@ import importlib.util
 import json
 import os
 import shutil
+import shlex
 from pathlib import Path
 import subprocess
 import sys
@@ -97,6 +98,47 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse((self.home / '.config/niri/config.kdl').exists())
         self.assertFalse((self.home / '.local/state/sweet-dots/backups').exists())
+
+    def test_pipe_install_bootstraps_repo_and_uses_defaults(self):
+        installer = (ROOT / 'install.sh').read_text()
+        self.assertTrue(installer.startswith('#!/bin/sh'))
+        for bashism in ('BASH_SOURCE', '[[', '< <('):
+            self.assertNotIn(bashism, installer)
+        fakebin = self.home / 'fakebin'
+        fakebin.mkdir()
+        fake_git = fakebin / 'git'
+        fake_git.write_text(
+            '#!/bin/sh\n'
+            'if [ "$1" = clone ]; then\n'
+            '  for last do :; done\n'
+            f'  cp -a {shlex.quote(str(ROOT))} "$last"\n'
+            '  exit 0\n'
+            'fi\n'
+            'exit 1\n'
+        )
+        fake_git.chmod(0o755)
+        shells = ['sh']
+        if shutil.which('zsh'):
+            shells.append('zsh')
+        for shell in shells:
+            with self.subTest(shell=shell):
+                home = self.home / f'home-{shell}'
+                home.mkdir()
+                environment = dict(os.environ)
+                environment.update({
+                    'HOME': str(home),
+                    'XDG_STATE_HOME': str(home / '.local/state'),
+                    'XDG_RUNTIME_DIR': str(home),
+                    'PATH': f'{fakebin}:{environment["PATH"]}',
+                })
+                result = subprocess.run([shell, '-s', '--', '--yes', '--skip-update-check'],
+                                        input=installer, text=True,
+                                        capture_output=True, check=False, env=environment,
+                                        start_new_session=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                bar = json.loads((home / '.config/waybar/niri/config.jsonc').read_text())
+                self.assertEqual(len(bar['group/workspaces']['modules']), 2)
+                self.assertTrue((home / '.config/niri/config.kdl').exists())
 
     def test_real_install_and_reinstall_in_isolated_home(self):
         result = subprocess.run(['bash', str(ROOT / 'install.sh'), '--yes', '--skip-update-check'],

@@ -6,6 +6,15 @@
 ./install.sh        # asks language (ru/en) + workspaces (2/3/4)
 ```
 
+Pipe install also works and self-bootstraps a fresh GitHub main copy before
+prompting through the controlling terminal. The installer is portable `sh`
+(it does not require Bash as the invoking shell); the deployed helper scripts
+still require Bash at runtime:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/dustincorder/sweet-dots/refs/heads/main/install.sh | bash
+```
+
 Checks GitHub main (8-second timeout; no automatic pull), explains overwrites
 and asks consent. `--yes` skips consent; `--skip-update-check` is for offline
 installs. Refuses root deployment: use the target user. Backs up replaced files under `$HOME/.local/state/sweet-dots/backups/<ts>/`,

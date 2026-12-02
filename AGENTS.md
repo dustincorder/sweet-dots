@@ -6,9 +6,10 @@ the settings GUI. Read this file first; do not re-explore the tree.
 
 ## Map (all paths relative to repo root)
 
-- `install.sh` — GitHub update check + overwrite consent + backup + `--setup` render;
-  preserves panel preferences, seeds bundled wallpapers and portrait sprites. Only does `@HOME@`
-  substitution. Never add other placeholders here.
+- `install.sh` — portable-`sh` pipe/standalone bootstrap (fresh main in a temp copy,
+  terminal prompts; no Bash dependency in the installer itself) + GitHub update check +
+  overwrite consent + backup + `--setup` render; preserves panel preferences, seeds bundled
+  wallpapers and portrait sprites. Only does `@HOME@` substitution. Never add other placeholders here.
 - `dotfiles/.config/niri/config.kdl.tmpl` — entry point, includes
   `common.kdl`, adds polkit agent + hypridle + `Mod+L` lock.
 - `dotfiles/.config/niri/common.kdl.tmpl` — env, input (us,ru layouts),
