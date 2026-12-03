@@ -51,6 +51,8 @@ def apply_wallpaper(image, startup=False):
     # complete old palette so a partial failure never reaches running apps.
     config = tomllib.loads(THEME.read_text())
     outputs = [Path(entry['output_path']).expanduser() for entry in config['templates'].values()]
+    for path in outputs:
+        path.parent.mkdir(parents=True, exist_ok=True)
     previous = {path: path.read_bytes() if path.exists() else None for path in outputs}
     try:
         result = subprocess.run([

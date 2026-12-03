@@ -137,6 +137,21 @@ from `~/.local/share/sweet-dots/icons.json`. Settings → Display lists the moni
 The settings window previews the real bar (top strip) and the desktop widgets (Appearance tab)
 with the same geometry as `Theme.qml`, drawn by `settings_preview.py`. Notification images that
 are deleted temp files (Satty) fall back to the app icon instead of an empty box.
+Under `GSETTINGS_BACKEND=keyfile` GTK apps and Firefox take their UI font from the keyfile, not from
+`gtk-3.0/settings.ini` (without it they get the schema default `Adwaita Sans 11`, which makes the
+Firefox interface look larger than under KDE). Settings → Appearance pins `font-name`,
+`document-font-name` and `text-scaling-factor` there, keeping other keys apps stored.
+Secret Service (desktop apps, Firefox, `gh`): exactly one owner of `org.freedesktop.secrets`. With a KWallet
+(`~/.local/share/kwalletd/kdewallet.kwl`) and `ksecretd` present, Settings → General → Password store
+(Auto) masks the user-level `gnome-keyring-daemon.{socket,service}`, installs a D-Bus override for
+`ksecretd`, and `secrets-start.sh` feeds PAM's login hash to the waiting `ksecretd` (Plasma does that
+through autostart, Niri does not). Result: the Niri and KDE sessions read the same wallet. Choose
+GNOME Keyring to undo it; takes effect at the next login.
+Files (`Mod+E`) open Dolphin; the session sets `QT_QPA_PLATFORMTHEME=kde` and `XDG_MENU_PREFIX=plasma-`, so KDE/Qt apps
+use Breeze with a color scheme generated from the wallpaper (`niri.template.colors`
+→ `~/.config/sweet-dots/kde/kdeglobals`, put first in the session's `XDG_CONFIG_DIRS` with immutable `[$i]` groups, which
+beat the user's `~/.config/kdeglobals`). It is Niri-only: the KDE session never sees that directory and keeps its own
+wallpaper and colors. Takes effect for newly started apps after the next login.
 Do not start SwayNC alongside the custom notification server. If debugging
 the shell, run `qs -c sweet-dots` from a terminal after stopping SwayNC; a
 running Niri session is otherwise kept on the known-good fallback.

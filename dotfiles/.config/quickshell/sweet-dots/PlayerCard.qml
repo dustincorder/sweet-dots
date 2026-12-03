@@ -35,11 +35,24 @@ ChromeBox {
     onTrackArtChanged: if (videoId === "") fallbackStage = 0
 
     readonly property bool isPlaying: player !== null && player.playbackState === MprisPlaybackState.Playing
-    readonly property bool hasDuration: player !== null && player.lengthSupported && player.length > 0
+    readonly property string trackKey: player ? (player.trackTitle + "|" + player.trackArtist) : ""
+    property real knownLength: 0
+    readonly property bool hasDuration: knownLength > 0
     readonly property real progressRatio: {
         if (!hasDuration || !player) return 0;
-        return Math.max(0, Math.min(1, player.position / player.length));
+        return Math.max(0, Math.min(1, player.position / knownLength));
     }
+
+    function syncLength() {
+        if (player && player.lengthSupported && player.length > 0)
+            knownLength = player.length;
+    }
+
+    onTrackKeyChanged: {
+        knownLength = 0;
+        syncLength();
+    }
+    Component.onCompleted: syncLength()
 
     function fmtClock(sec) {
         let s = Math.max(0, Math.floor(sec || 0));
@@ -53,6 +66,13 @@ ChromeBox {
         repeat: true
         interval: 500
         onTriggered: if (card.player) card.player.positionChanged()
+    }
+
+    Timer {
+        running: card.player !== null
+        repeat: true
+        interval: 1000
+        onTriggered: card.syncLength()
     }
 
     Column {
@@ -287,7 +307,7 @@ ChromeBox {
                     function seekAt(px) {
                         if (!card.player || !card.hasDuration) return;
                         let ratio = Math.max(0, Math.min(1, px / Math.max(1, trackWrap.width)));
-                        card.player.position = card.player.length * ratio;
+                        card.player.position = card.knownLength * ratio;
                     }
                     onPressed: mouse => seekAt(mouse.x)
                     onPositionChanged: mouse => { if (pressed) seekAt(mouse.x); }
@@ -296,7 +316,7 @@ ChromeBox {
 
             Text {
                 id: totalTxt
-                text: card.hasDuration ? card.fmtClock(card.player.length) : "LIVE"
+                text: card.hasDuration ? card.fmtClock(card.knownLength) : "LIVE"
                 color: card.theme.muted
                 anchors.verticalCenter: parent.verticalCenter
                 font { family: card.theme.fontUi; pixelSize: 11 }

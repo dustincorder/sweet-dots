@@ -33,8 +33,13 @@ the settings GUI. Read this file first; do not re-explore the tree.
   or exits. Never start both notification servers simultaneously.
   Settings (GUI tabs General / Appearance / Display / Dock / Shortcuts) add `animations`,
   `corner_style`, `widget_width`, `toast_seconds`, `desktop_metrics`, and `display_output`/
-  `display_mode`/`display_scale`; the latter render an `output` block into `common.kdl`
+  `display_mode`/`display_scale`, `secret_service` (one Secret Service owner: KWallet shared with KDE, or gnome-keyring; masks the other's
+  user units, see `secrets-start.sh`), `ui_font`/`text_scale` (patched into the GSettings keyfile so GTK/Firefox
+  use the same font as under KDE); the latter render an `output` block into `common.kdl`
   (`@OUTPUT_BLOCKS@`, empty when everything is Auto) and apply through `load-config-file`.
+- `dotfiles/.config/niri/niri.template.colors.tmpl` — Matugen → KDE color scheme for Qt/KDE apps in Niri only
+  (rendered to `~/.config/sweet-dots/kde/kdeglobals`, reached via the session's `XDG_CONFIG_DIRS`, groups are `[$i]`
+  immutable; `KDE_COLOR_SCHEME_PATH` does nothing; never write the shared `~/.config/kdeglobals`).
 - `dotfiles/.config/niri/bindings.kdl.tmpl` — all keybindings,
   `@WORKSPACE_BINDS@` + `@CUSTOM_BINDS@` slots.
 - `dotfiles/.config/niri/visuals*.kdl.tmpl` — layout, focus ring,

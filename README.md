@@ -55,7 +55,7 @@ Open **Sweet Dots Settings** from the application launcher, press `Mod+Shift+S`,
 
 Core: `niri`, `waybar`, `rofi`, `swaync`, `wlogout`, `kitty`, `alacritty`, `matugen`, `awww`, `hyprlock`, `hypridle`, `hyprpolkitagent`, `bash`, `zsh`, `fastfetch`, `python-gobject`, `python-cairo`, `gtk3`, `gtk-layer-shell` (settings, controls and screenshot selection). The installer itself is shell-portable, but the deployed helper scripts use Bash.
 
-Desktop tools: `nautilus`, `grim`, `slurp`, `satty`, `gpu-screen-recorder`, `wl-clipboard`, `cliphist`, `imagemagick`, `playerctl`, `networkmanager`, `bluez`, `pipewire`, `pipewire-pulse`, `libpulse`, `wireplumber`, `brightnessctl`, `network-manager-applet`, `blueman`, `pavucontrol`, `xdg-user-dirs`, `libnotify`, `xdg-desktop-portal`, `xdg-desktop-portal-gnome`, `xdg-desktop-portal-kde`, `inter-font`, `ttf-jetbrains-mono-nerd`, `ttf-nerd-fonts-symbols`. The Zsh config expects Oh My Zsh at `~/.oh-my-zsh`.
+Desktop tools: `dolphin`, `kio-extras`, `plasma-integration`, `breeze`, `breeze-icons` (KDE apps use the KDE platform theme in Niri), `grim`, `slurp`, `satty`, `gpu-screen-recorder`, `wl-clipboard`, `cliphist`, `imagemagick`, `playerctl`, `networkmanager`, `bluez`, `pipewire`, `pipewire-pulse`, `libpulse`, `wireplumber`, `brightnessctl`, `network-manager-applet`, `blueman`, `pavucontrol`, `xdg-user-dirs`, `libnotify`, `xdg-desktop-portal`, `xdg-desktop-portal-gnome`, `xdg-desktop-portal-kde`, `inter-font`, `ttf-jetbrains-mono-nerd`, `ttf-nerd-fonts-symbols`. The Zsh config expects Oh My Zsh at `~/.oh-my-zsh`.
 
 Choose **Niri** in the login screen. GNOME remains available as a separate session.
 

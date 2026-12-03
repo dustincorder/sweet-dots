@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Sweet Dots settings GUI and renderer for Niri, Waybar, and SwayNC."""
 import argparse
+import configparser
 import json
 import os
 from pathlib import Path
@@ -12,6 +13,12 @@ import time
 HOME = Path.home()
 SETTINGS = HOME / '.config/sweet-dots/settings.json'
 TEMPLATES = HOME / '.local/share/sweet-dots/templates'
+GLIB_KEYFILE = HOME / '.config/glib-2.0/settings/keyfile'
+GTK_SETTINGS = HOME / '.config/gtk-3.0/settings.ini'
+KWALLET_FILE = HOME / '.local/share/kwalletd/kdewallet.kwl'
+GNOME_KEYRING_UNITS = ('gnome-keyring-daemon.socket', 'gnome-keyring-daemon.service')
+SECRET_SERVICES = ('auto', 'kwallet', 'gnome-keyring')
+SECRETS_DBUS = HOME / '.local/share/dbus-1/services/org.freedesktop.secrets.service'
 
 
 def shell_running():
@@ -90,9 +97,19 @@ TEXT = {
     'display_scale': ('Масштаб интерфейса', 'Interface scale'), 'auto': ('Авто', 'Auto'),
     'display_hint': ('Режим и масштаб применяются сразу. Если картинка стала неудобной, верни «Авто».',
                      'Mode and scale apply immediately. If it becomes unusable, set Auto again.'),
+    'ui_font': ('Шрифт приложений (GTK, Firefox)', 'Application font (GTK, Firefox)'),
+    'text_scale': ('Масштаб текста приложений', 'Application text scale'),
+    'apps_hint': ('Шрифт и масштаб подхватывают GTK-приложения и интерфейс Firefox после перезапуска.',
+                  'GTK apps and the Firefox interface pick up the font and scale after a restart.'),
+    'secret_service': ('Хранилище паролей', 'Password store'),
+    'kwallet': ('KDE Wallet', 'KDE Wallet'), 'gnome-keyring': ('GNOME Keyring', 'GNOME Keyring'),
+    'secrets_hint': ('Хранилище паролей меняется при следующем входе в сессию. KDE Wallet общий с сессией KDE.',
+                     'The password store changes at your next login. KDE Wallet is shared with a KDE session.'),
     'no_outputs': ('Список мониторов доступен только внутри сессии Niri.', 'The monitor list is only available inside a Niri session.'),
 }
 
+TEXT_SCALES = ('0.9', '1', '1.1', '1.25', '1.5')
+FONT_PATTERN = re.compile(r"[\w][\w .\-]{1,58}[\w]")
 DISPLAY_SCALES = ('auto', '0.8', '0.9', '1', '1.1', '1.25', '1.5', '1.75', '2')
 CORNER_STYLES = ('sharp', 'soft', 'round')
 WIDGET_WIDTHS = ('compact', 'normal', 'wide')
@@ -123,6 +140,19 @@ def outputs():
 def tr(key, lang):
     value = TEXT.get(key, (key, key))
     return value[0 if lang == 'ru' else 1]
+
+
+def default_ui_font():
+    """Font GTK apps used before Sweet Dots managed it: the user's gtk-3.0 setting, else Sans 10."""
+    try:
+        for line in GTK_SETTINGS.read_text().splitlines():
+            if line.strip().startswith('gtk-font-name'):
+                name = re.sub(r'\s+', ' ', line.split('=', 1)[1].replace(',', ' ')).strip()
+                if FONT_PATTERN.fullmatch(name):
+                    return name
+    except OSError:
+        pass
+    return 'Sans 10'
 
 
 def read_settings():
@@ -171,6 +201,9 @@ def read_settings():
         'corner_style': raw.get('corner_style') if raw.get('corner_style') in CORNER_STYLES else 'soft',
         'widget_width': raw.get('widget_width') if raw.get('widget_width') in WIDGET_WIDTHS else 'normal',
         'toast_seconds': min(20, max(2, raw['toast_seconds'])) if isinstance(raw.get('toast_seconds'), int) and not isinstance(raw.get('toast_seconds'), bool) else 6,
+        'secret_service': raw.get('secret_service') if raw.get('secret_service') in SECRET_SERVICES else 'auto',
+        'ui_font': raw['ui_font'] if isinstance(raw.get('ui_font'), str) and FONT_PATTERN.fullmatch(raw['ui_font']) else default_ui_font(),
+        'text_scale': raw.get('text_scale') if raw.get('text_scale') in TEXT_SCALES else '1',
         'display_output': raw['display_output'] if isinstance(raw.get('display_output'), str) and OUTPUT_PATTERN.fullmatch(raw['display_output']) else '',
         'display_mode': raw['display_mode'] if isinstance(raw.get('display_mode'), str) and MODE_PATTERN.fullmatch(raw['display_mode']) else 'auto',
         'display_scale': raw.get('display_scale') if raw.get('display_scale') in DISPLAY_SCALES else 'auto',
@@ -359,6 +392,9 @@ def apply(prefs):
     prefs.setdefault('widget_width', 'normal')
     prefs.setdefault('toast_seconds', 6)
     prefs.setdefault('display_output', '')
+    prefs.setdefault('ui_font', default_ui_font())
+    prefs.setdefault('secret_service', 'auto')
+    prefs.setdefault('text_scale', '1')
     prefs.setdefault('display_mode', 'auto')
     prefs.setdefault('display_scale', 'auto')
     if prefs.get('language') not in {'ru', 'en'} or prefs.get('workspaces') not in {2, 3, 4}:
@@ -388,6 +424,8 @@ def apply(prefs):
     except OSError:
         pass
     update_rofi_labels(prefs['language'])
+    apply_gtk_fonts(prefs)
+    apply_secret_service(prefs)
     patch_widget_scale(prefs)
     if os.environ.get('NIRI_SOCKET'):
         subprocess.run(['niri', 'msg', 'action', 'load-config-file'], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -396,6 +434,54 @@ def apply(prefs):
             subprocess.run(['swaync-client', '--skip-wait', '--reload-config'], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             subprocess.run(['swaync-client', '--skip-wait', '--reload-css'], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return prefs
+
+
+def apply_gtk_fonts(prefs):
+    """Pin GTK/Firefox fonts in the GSettings keyfile, keeping every other key apps stored there."""
+    font, scale = str(prefs.get('ui_font', '')), str(prefs.get('text_scale', '1'))
+    if not FONT_PATTERN.fullmatch(font) or scale not in TEXT_SCALES:
+        return
+    parser = configparser.RawConfigParser()
+    parser.optionxform = str
+    parser.read(GLIB_KEYFILE)
+    section = 'org/gnome/desktop/interface'
+    if not parser.has_section(section):
+        parser.add_section(section)
+    parser.set(section, 'font-name', f"'{font}'")
+    parser.set(section, 'document-font-name', f"'{font}'")
+    parser.set(section, 'text-scaling-factor', str(float(scale)))
+    GLIB_KEYFILE.parent.mkdir(parents=True, exist_ok=True)
+    temporary = GLIB_KEYFILE.with_suffix('.tmp')
+    with temporary.open('w') as handle:
+        parser.write(handle, space_around_delimiters=False)
+    temporary.replace(GLIB_KEYFILE)
+
+
+def secret_backend(prefs):
+    mode = prefs.get('secret_service', 'auto')
+    if mode == 'auto':
+        return 'kwallet' if KWALLET_FILE.exists() and shutil.which('ksecretd') else 'gnome-keyring'
+    return mode
+
+
+def apply_secret_service(prefs):
+    """Pick one Secret Service owner for the Niri session so apps never see an empty second store."""
+    units = [HOME / '.config/systemd/user' / name for name in GNOME_KEYRING_UNITS]
+    if secret_backend(prefs) == 'kwallet':
+        for unit in units:
+            unit.parent.mkdir(parents=True, exist_ok=True)
+            if not (unit.is_symlink() or unit.exists()):
+                unit.symlink_to('/dev/null')
+        SECRETS_DBUS.parent.mkdir(parents=True, exist_ok=True)
+        SECRETS_DBUS.write_text(f"[D-BUS Service]\nName=org.freedesktop.secrets\nExec={shutil.which('ksecretd') or '/usr/bin/ksecretd'}\n")
+    else:
+        for unit in units:
+            if unit.is_symlink() and os.readlink(unit) == '/dev/null':
+                unit.unlink()
+        if SECRETS_DBUS.is_file() and 'ksecretd' in SECRETS_DBUS.read_text():
+            SECRETS_DBUS.unlink()
+    if os.environ.get('NIRI_SOCKET'):
+        subprocess.run(['systemctl', '--user', 'daemon-reload'], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def update_rofi_labels(lang):

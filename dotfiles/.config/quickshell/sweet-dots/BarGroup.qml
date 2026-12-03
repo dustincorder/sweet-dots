@@ -79,6 +79,10 @@ Row {
                 default: return slot.shortcut ? String(slot.shortcut.label || "") : "";
                 }
             }
+            readonly property bool wantTray: key === "tray" && trayRepeater.count > 0
+            readonly property bool wantMedia: !mediaSkipped && (mediaHead || mediaTail) && mediaPill.hasTrack
+            readonly property bool wantRec: key === "custom/recording" && group.shell.recording
+            readonly property bool wantPlain: !special && (iconName !== "" || glyph !== "" || caption !== "")
             readonly property color iconColor: {
                 if ((key === "pulseaudio" && group.muted) || (key === "network" && iconName === "wifi-off"))
                     return group.theme.error;
@@ -89,10 +93,10 @@ Row {
             implicitWidth: {
                 if (mediaSkipped) return 0;
                 if (key === "niri/workspaces") return wsPill.implicitWidth;
-                if (key === "tray") return trayPill.visible ? trayPill.implicitWidth : 0;
-                if (mediaHead || mediaTail) return mediaPill.visible ? mediaPill.implicitWidth : 0;
-                if (key === "custom/recording") return recPill.visible ? recPill.implicitWidth : 0;
-                return plainChip.visible ? plainChip.implicitWidth : 0;
+                if (key === "tray") return wantTray ? trayPill.implicitWidth : 0;
+                if (mediaHead || mediaTail) return wantMedia ? mediaPill.implicitWidth : 0;
+                if (key === "custom/recording") return wantRec ? recPill.implicitWidth : 0;
+                return wantPlain ? plainChip.implicitWidth : 0;
             }
             width: implicitWidth
             height: group.theme.chipHeight
@@ -155,7 +159,7 @@ Row {
 
             Rectangle {
                 id: trayPill
-                visible: slot.key === "tray" && trayRepeater.count > 0
+                visible: slot.wantTray
                 height: group.theme.chipHeight
                 implicitWidth: trayRow.implicitWidth + 10
                 width: implicitWidth
@@ -214,7 +218,7 @@ Row {
                 readonly property bool hasTrack: group.shell.player !== null && group.shell.player.trackTitle !== ""
                 readonly property bool isPlaying: group.shell.player !== null &&
                                                   group.shell.player.playbackState === MprisPlaybackState.Playing
-                visible: !slot.mediaSkipped && (slot.mediaHead || slot.mediaTail) && hasTrack
+                visible: slot.wantMedia
                 height: group.theme.chipHeight
                 implicitWidth: mediaRow.implicitWidth + 10
                 width: implicitWidth
@@ -287,7 +291,7 @@ Row {
 
             Rectangle {
                 id: recPill
-                visible: slot.key === "custom/recording" && group.shell.recording
+                visible: slot.wantRec
                 height: group.theme.chipHeight
                 implicitWidth: recRow.implicitWidth + 16
                 width: implicitWidth
@@ -330,7 +334,7 @@ Row {
 
             BarChip {
                 id: plainChip
-                visible: !slot.special && (slot.iconName !== "" || slot.glyph !== "" || slot.caption !== "")
+                visible: slot.wantPlain
                 theme: group.theme
                 joinLeft: slot.joinLeft
                 joinRight: slot.joinRight

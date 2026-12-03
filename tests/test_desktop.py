@@ -447,5 +447,59 @@ class DesktopTests(unittest.TestCase):
         self.assertIn('qsimage', (ROOT / 'dotfiles/.config/quickshell/sweet-dots/Theme.qml').read_text() + 'qsimage')
 
 
+    def test_gtk_fonts_are_pinned_without_losing_other_keyfile_keys(self):
+        keyfile = self.settings.GLIB_KEYFILE
+        keyfile.parent.mkdir(parents=True, exist_ok=True)
+        keyfile.write_text("[org/gnome/desktop/interface]\ncolor-scheme='prefer-dark'\n\n[org/gnome/nautilus/window-state]\ninitial-size=(1348, 704)\n")
+        self.settings.GTK_SETTINGS.parent.mkdir(parents=True, exist_ok=True)
+        self.settings.GTK_SETTINGS.write_text('[Settings]\ngtk-font-name=Example Sans,  10\n')
+        prefs = self.settings.read_settings()
+        self.assertEqual((prefs['ui_font'], prefs['text_scale']), ('Example Sans 10', '1'))
+        prefs.update(text_scale='1.25')
+        self.settings.apply_gtk_fonts(prefs)
+        text = keyfile.read_text()
+        self.assertIn("font-name='Example Sans 10'", text)
+        self.assertIn('text-scaling-factor=1.25', text)
+        self.assertIn("color-scheme='prefer-dark'", text)
+        self.assertIn('initial-size=(1348, 704)', text)
+        prefs.update(ui_font="bad'; rm", text_scale='1')
+        before = keyfile.read_text()
+        self.settings.apply_gtk_fonts(prefs)
+        self.assertEqual(keyfile.read_text(), before)
+
+
+    def test_secret_service_owner_is_switched_without_touching_real_units(self):
+        units = [self.home / '.config/systemd/user' / name for name in self.settings.GNOME_KEYRING_UNITS]
+        prefs = self.settings.read_settings()
+        prefs['secret_service'] = 'kwallet'
+        self.settings.apply_secret_service(prefs)
+        for unit in units:
+            self.assertEqual(os.readlink(unit), '/dev/null')
+        self.assertIn('Name=org.freedesktop.secrets', self.settings.SECRETS_DBUS.read_text())
+        self.assertIn('ksecretd', self.settings.SECRETS_DBUS.read_text())
+        prefs['secret_service'] = 'gnome-keyring'
+        units[1].unlink()
+        units[1].write_text('[Unit]\n')
+        self.settings.apply_secret_service(prefs)
+        self.assertFalse(units[0].exists() or units[0].is_symlink())
+        self.assertTrue(units[1].is_file())
+        self.assertFalse(self.settings.SECRETS_DBUS.exists())
+        script = (SCRIPTS / 'secrets-start.sh.tmpl').read_text()
+        self.assertIn('pam_kwallet_init', script)
+        self.assertIn('secrets-start.sh', (ROOT / 'dotfiles/.config/niri/common.kdl.tmpl').read_text())
+
+
+    def test_kde_colors_are_niri_only_and_wallpaper_driven(self):
+        template = (ROOT / 'dotfiles/.config/niri/niri.template.colors.tmpl').read_text()
+        for group in ('Window', 'View', 'Button', 'Selection', 'Tooltip', 'Header', 'Complementary'):
+            self.assertIn(f'[Colors:{group}]', template)
+        self.assertIn('{{colors.primary.dark.red}}', template)
+        self.assertIn('[Colors:Window][$i]', template)
+        self.assertIn('sweet-dots/kde/kdeglobals', (ROOT / 'dotfiles/.config/matugen/config.toml.tmpl').read_text())
+        common = (ROOT / 'dotfiles/.config/niri/common.kdl.tmpl').read_text()
+        self.assertIn('XDG_CONFIG_DIRS "@HOME@/.config/sweet-dots/kde:/etc/xdg"', common)
+        self.assertNotIn('KDE_COLOR_SCHEME_PATH', common)
+
+
 if __name__ == '__main__':
     unittest.main()

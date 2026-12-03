@@ -78,7 +78,7 @@ if command -v pacman >/dev/null 2>&1; then
   set -- \
     niri waybar rofi swaync wlogout kitty alacritty matugen awww hyprlock hypridle hyprpolkitagent \
     bash zsh fastfetch python-gobject python-cairo gtk3 gtk-layer-shell \
-    nautilus grim slurp satty gpu-screen-recorder wl-clipboard cliphist imagemagick playerctl \
+    dolphin kio-extras plasma-integration breeze breeze-icons grim slurp satty gpu-screen-recorder wl-clipboard cliphist imagemagick playerctl \
     networkmanager bluez pipewire pipewire-pulse libpulse wireplumber brightnessctl \
     network-manager-applet blueman pavucontrol xdg-user-dirs libnotify \
     xdg-desktop-portal xdg-desktop-portal-gnome xdg-desktop-portal-kde \
